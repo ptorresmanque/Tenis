@@ -270,3 +270,49 @@ pago, y la cantidad con 44 px de alto.
 
 Pendiente para T411: el logo (se sube en wp-admin, no va en el tema), la cabecera y el pie, y
 textos que WooCommerce deja en inglés en la ficha ("Category:").
+
+
+8. Cabecera, pie y el tema en tienda.fedal.cl (T411, 2026-12-01)
+----------------------------------------------------------------
+
+Lo que se agregó al tema hijo:
+- parts/header.html: el logo (assets/logo-fedal.svg, el mismo de fedal.cl, con sus colores
+  fijos para usarse en un img) enlazado a la portada, y un menú con "Tienda" y "fedal.cl". Los
+  íconos de cuenta y carro los inserta WooCommerce solo en la cabecera (block hooks). Las
+  categorías se suman al menú en T412.
+- parts/footer.html: tienda y dirección, consultas a tienda@fedal.cl y el enlace a fedal.cl. Los
+  textos legales se enlazan en T416, cuando existan.
+- templates/coming-soon.html: la página que ve un visitante mientras la tienda está en
+  "Próximamente". Reemplaza la de WooCommerce, que traía íconos de redes de relleno.
+- functions.php: un filtro (render_block_data) que cambia "Category: " por "Categoría: " y
+  "Tags: " por "Etiquetas: " en la ficha. WooCommerce los trae fijos en inglés en su plantilla
+  de bloques y la traducción no los alcanza; así no hay que copiar la plantilla entera.
+
+Cómo se subió a tienda.fedal.cl (2026-12-01):
+1. El .zip: cd apps/tienda-wp && zip -r ~/Downloads/fedal-tienda.zip fedal-tienda -x '*.DS_Store'
+   (apps/tienda-wp/.gitignore deja fuera los .zip).
+2. wp-admin › Apariencia › Temas › Agregar tema › botón "Cargar tema", elegir el .zip, "Instalar
+   ahora". Lo hace el usuario: el navegador del panel no puede elegir archivos.
+   OJO: la dirección directa theme-install.php?upload da "406 Not Acceptable" (ModSecurity del
+   hosting). Hay que entrar por theme-install.php y apretar el botón.
+3. Activar "FEDAL Tienda" en Apariencia › Temas.
+4. Para actualizar el tema más adelante: el mismo .zip por "Cargar tema"; WordPress ofrece
+   reemplazar el instalado.
+
+Ajustes hechos en tienda.fedal.cl:
+- Ajustes › Lectura: la página de inicio es una página estática, "Tienda".
+- A la papelera (se pueden recuperar): la entrada "Hello world!" y la página "Sample Page".
+- Se dejaron los borradores "Política de devoluciones y reembolsos" (de WooCommerce) y "Privacy
+  Policy" (de WordPress) para T416.
+
+Comprobado el 2026-12-01: un visitante ve la página propia de "Próximamente" (logo, textos, sin
+redes de relleno, Barlow desde el propio dominio); el admin ve cabecera, portada de la tienda y
+pie. fedal.cl y qa.fedal.cl, igual.
+
+Pendiente para T417 (privacidad): el ícono de cuenta muestra el avatar de Gravatar, que le pasa
+la IP de quien tiene sesión a un servicio externo. Se apaga en Ajustes › Comentarios ›
+Avatares.
+
+Las pruebas: e2e/tienda-wp-cabecera-pie.e2e.ts (logo y su enlace, menú sin páginas de ejemplo,
+la portada es la tienda, el pie, "Categoría:" en la ficha). Corren contra la tienda local, que con
+el blueprint también tiene la tienda de portada y no tiene contenido de ejemplo.
