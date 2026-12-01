@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
+import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoTorneo } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -27,6 +28,16 @@ describe('GET /api/torneos/publicos', () => {
   const CONTRASENA = 'una-contrasena-larga-2026';
   const MARCA = 'Copa publicada';
   const APELLIDO = 'DelMural';
+
+  /**
+   * Un día contado desde hoy en el club. Con fechas fijas, la inscripción se cerraba sola el
+   * día que el cierre quedaba atrás: el torneo tiene que estar siempre por delante.
+   */
+  const enDias = (dias: number) =>
+    new Date(hoyEnElClub().getTime() + dias * 24 * 60 * 60 * 1000);
+  const INICIO = enDias(14);
+  /** El calendario se pide por año: desde el 18 de diciembre, el torneo cae en el que viene. */
+  const ANIO = INICIO.getUTCFullYear();
   /**
    * Un teléfono por jugador, y **guardados como los guarda el servidor**.
    *
@@ -175,9 +186,9 @@ describe('GET /api/torneos/publicos', () => {
     const torneo = await prisma.torneo.create({
       data: {
         nombre: `${MARCA} ${Date.now()}`,
-        fechaInicio: new Date('2026-12-01T00:00:00.000Z'),
-        fechaFin: new Date('2026-12-07T00:00:00.000Z'),
-        cierreInscripcion: new Date('2026-11-25T00:00:00.000Z'),
+        fechaInicio: INICIO,
+        fechaFin: enDias(20),
+        cierreInscripcion: enDias(7),
         cuadros: {
           create: {
             categoriaJuegoId: categoriaJuego.id,
@@ -207,7 +218,7 @@ describe('GET /api/torneos/publicos', () => {
   });
 
   it('**el calendario se ve sin cuenta**', async () => {
-    const torneos = await calendario('?anio=2026');
+    const torneos = await calendario(`?anio=${ANIO}`);
     const suyo = torneos.find((t) => t.id === torneoId);
 
     expect(suyo?.nombre).toContain(MARCA);
@@ -227,7 +238,7 @@ describe('GET /api/torneos/publicos', () => {
       data: { montoInscripcionClp: 12_000 },
     });
 
-    const suyo = (await calendario('?anio=2026')).find(
+    const suyo = (await calendario(`?anio=${ANIO}`)).find(
       (t) => t.id === torneoId,
     );
 
@@ -263,7 +274,7 @@ describe('GET /api/torneos/publicos', () => {
       await foto('DURANTE', 'La final');
       await foto('DESPUES', 'La premiación');
 
-      const suyo = (await calendario('?anio=2026')).find(
+      const suyo = (await calendario(`?anio=${ANIO}`)).find(
         (t) => t.id === torneoId,
       )!;
 
@@ -289,7 +300,7 @@ describe('GET /api/torneos/publicos', () => {
         partidoId: partido.id,
       });
 
-      const suyo = (await calendario('?anio=2026')).find(
+      const suyo = (await calendario(`?anio=${ANIO}`)).find(
         (t) => t.id === torneoId,
       )!;
 
@@ -297,7 +308,7 @@ describe('GET /api/torneos/publicos', () => {
     });
 
     it('un torneo sin fotos trae la lista vacía', async () => {
-      const suyo = (await calendario('?anio=2026')).find(
+      const suyo = (await calendario(`?anio=${ANIO}`)).find(
         (t) => t.id === torneoId,
       )!;
 
@@ -306,7 +317,7 @@ describe('GET /api/torneos/publicos', () => {
   });
 
   it('dice cuántos cupos quedan, que es lo que decide si alguien pregunta', async () => {
-    const suyo = (await calendario('?anio=2026')).find(
+    const suyo = (await calendario(`?anio=${ANIO}`)).find(
       (t) => t.id === torneoId,
     );
 
@@ -347,7 +358,7 @@ describe('GET /api/torneos/publicos', () => {
    */
   describe('cuántos cupos quedan, desde el 80 % o los 16 inscritos (T374)', () => {
     const cuposLibres = async () =>
-      (await calendario('?anio=2026')).find((t) => t.id === torneoId)!
+      (await calendario(`?anio=${ANIO}`)).find((t) => t.id === torneoId)!
         .categorias[0].cuposLibres;
 
     it('con 4 inscritos de 5 (el 80 %) dice cuántos quedan', async () => {
@@ -501,7 +512,7 @@ describe('GET /api/torneos/publicos', () => {
       .set('Cookie', cookieAdmin)
       .expect(201);
 
-    const delCalendario = JSON.stringify(await calendario('?anio=2026'));
+    const delCalendario = JSON.stringify(await calendario(`?anio=${ANIO}`));
     const delCuadro = JSON.stringify(await cuadro());
 
     for (const guardado of GUARDADOS) {
@@ -665,8 +676,8 @@ describe('GET /api/torneos/publicos', () => {
       data: { nombre: `${MARCA} cancha ${Date.now()}`, superficie: 'CEMENTO' },
       select: { id: true, nombre: true },
     });
-    const inicio = new Date('2026-12-05T13:00:00.000Z');
-    const fin = new Date('2026-12-05T15:00:00.000Z');
+    const inicio = new Date(enDias(18).getTime() + 13 * 60 * 60 * 1000);
+    const fin = new Date(enDias(18).getTime() + 15 * 60 * 60 * 1000);
     const bloqueo = await prisma.bloqueo.create({
       data: { canchaId: cancha.id, inicio, fin, motivo: 'TORNEO' },
       select: { id: true },
@@ -709,7 +720,7 @@ describe('GET /api/torneos/publicos', () => {
     });
 
     expect(
-      (await calendario('?anio=2026')).some((t) => t.id === torneoId),
+      (await calendario(`?anio=${ANIO}`)).some((t) => t.id === torneoId),
     ).toBe(false);
     await request(app.getHttpServer())
       .get(`/api/torneos/cuadros/${cuadroId}`)
@@ -718,7 +729,7 @@ describe('GET /api/torneos/publicos', () => {
 
   it('el calendario es de un año: lo del año que viene no se mezcla', async () => {
     expect(
-      (await calendario('?anio=2025')).some((t) => t.id === torneoId),
+      (await calendario(`?anio=${ANIO - 1}`)).some((t) => t.id === torneoId),
     ).toBe(false);
   });
 
@@ -729,10 +740,10 @@ describe('GET /api/torneos/publicos', () => {
   });
 
   it('las fechas salen como fecha civil, no como instante', async () => {
-    const suyo = (await calendario('?anio=2026')).find(
+    const suyo = (await calendario(`?anio=${ANIO}`)).find(
       (t) => t.id === torneoId,
     );
 
-    expect(suyo?.fechaInicio).toBe('2026-12-01');
+    expect(suyo?.fechaInicio).toBe(INICIO.toISOString().slice(0, 10));
   });
 });

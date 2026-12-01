@@ -4,6 +4,7 @@ import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
+import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoTorneo } from '../src/generated/prisma/client';
 import { hashear } from '../src/identidad/contrasena';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -28,6 +29,16 @@ describe('GET /api/ranking/torneos', () => {
   const MARCA = 'Copa del ranking';
   const TOUR = 'Tour del ranking';
   const APELLIDO = 'DeLaTabla';
+
+  /**
+   * Un día contado desde hoy en el club. Al ranking no le importan las fechas del torneo
+   * (D13), pero a inscribir sí: con un cierre fijo, la inscripción se cerraba sola al pasarlo.
+   */
+  const enDias = (dias: number) =>
+    new Date(hoyEnElClub().getTime() + dias * 24 * 60 * 60 * 1000);
+  /** Una sola vez: la tabla la compara con lo guardado, aunque la suite cruce la medianoche. */
+  const FIN_DEL_TORNEO = enDias(16);
+
   /**
    * Uno por jugador: el teléfono es único. Se siembran ya normalizados porque este
    * archivo escribe con Prisma, y la comprobación de fuga busca **esa misma forma**.
@@ -193,9 +204,9 @@ describe('GET /api/ranking/torneos', () => {
       await prisma.torneo.create({
         data: {
           nombre: `${MARCA} ${Date.now()}-${Math.random()}`,
-          fechaInicio: new Date('2027-05-01T00:00:00.000Z'),
-          fechaFin: new Date('2027-05-03T00:00:00.000Z'),
-          cierreInscripcion: new Date('2027-04-25T00:00:00.000Z'),
+          fechaInicio: enDias(14),
+          fechaFin: FIN_DEL_TORNEO,
+          cierreInscripcion: enDias(7),
           estado,
           tours: { create: tours },
         },
@@ -599,7 +610,7 @@ describe('GET /api/ranking/torneos', () => {
         nombre: expect.stringContaining(MARCA) as string,
         categoria: '4ª',
         nivel: '250',
-        fechaFin: '2027-05-03',
+        fechaFin: FIN_DEL_TORNEO.toISOString().slice(0, 10),
       },
     ]);
   });
