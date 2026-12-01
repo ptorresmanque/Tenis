@@ -143,3 +143,28 @@ Quedan para después:
   genéricas de esas redes).
 - T417: los plugins de ejemplo Akismet y Hello Dolly (inactivos), y display_errors, que está
   encendido en PHP: un aviso de PHP se ve en pantalla.
+
+
+5. Correo (T408, 2026-12-01)
+----------------------------
+
+- Casilla tienda@fedal.cl, creada en cPanel › Cuentas de correo electrónico (1 GB). La
+  contraseña la escribió el usuario. Se lee en cPanel › Cuentas de correo › Check Email
+  (Roundcube), sin escribir clave.
+- cPanel › Email Deliverability: fedal.cl "Valid". En el DNS: SPF con la IP del servidor
+  (186.64.116.75), DKIM en default._domainkey y DMARC p=quarantine. No se tocó nada.
+  tienda.fedal.cl sale "Problems Exist (DMARC)", y no importa: la tienda escribe desde
+  @fedal.cl, no desde @tienda.fedal.cl.
+- WooCommerce › Ajustes › Correos electrónicos: remitente "Tienda FEDAL Tennis Center"
+  <tienda@fedal.cl>, y tienda@fedal.cl recibe Nuevo pedido, Pedido cancelado y Pedido fallido.
+  Lo tomó solo del correo del admin y del título del sitio.
+- WooCommerce › Ajustes › Productos › Inventario: los avisos de stock bajo (umbral 2) y agotado
+  van a tienda@fedal.cl. El umbral se fija en T412.
+- Prueba del 2026-12-01 con "Enviar un correo electrónico de prueba" (en la misma pantalla de
+  correos): llegó a tienda@fedal.cl y a un Gmail, en la bandeja de entrada, con SPF, DKIM y DMARC
+  en PASS (lo revisó el usuario en "Mostrar original").
+- cPanel › Monitorizar el envío no registró ese correo, que sale por el mail() de PHP: no sirve
+  para comprobar la entrega de la tienda.
+- Ojo: los correos propios de WordPress (avisos al admin) salen de wordpress@tienda.fedal.cl, el
+  subdominio sin DMARC propio. A los compradores no les afecta: sus correos (pedido, cuenta,
+  contraseña) los manda WooCommerce desde tienda@fedal.cl.
