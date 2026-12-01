@@ -360,8 +360,7 @@ Se borran antes de abrir: la descripción corta dice "Producto de prueba: no se 
 En local, el blueprint arma lo mismo con datos/semilla-local.php.
 
 "1 disponible": la traducción es_CL dice "1 disponibles". Lo arregla un filtro de functions.php
-(woocommerce_get_availability_text), que todavía no está en tienda.fedal.cl: se sube con el
-próximo .zip del tema.
+(woocommerce_get_availability_text). En tienda.fedal.cl desde el .zip del 2026-12-01 (T413).
 
 Las pruebas: e2e/tienda-wp-catalogo.e2e.ts (las seis categorías y el menú, la talla sin stock no
 se compra, "1 disponible" y "3 disponibles", la tabla de tallas solo en las zapatillas).
@@ -402,6 +401,10 @@ Lo que hace el pago con cada forma:
   horario. SÍ pide la dirección de facturación (nombre, dirección, ciudad, región): el pago por
   bloques la muestra siempre que se elige retiro (showBillingFields), y no hay ajuste para
   sacarla.
+
+En tienda.fedal.cl, configurado y comprobado el 2026-12-01: el .zip del tema con estos filtros lo
+subió el usuario, y el pago (como admin, con la zapatilla de prueba en el carro, que después se
+sacó) mostró las dos formas tal como se describen arriba, sin "Gratis".
 
 En local, datos/semilla-local.php arma la zona y el retiro, y blueprint.json deja la tienda
 vendiendo solo a Chile.
