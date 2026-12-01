@@ -63,3 +63,35 @@ add_filter(
 	10,
 	2
 );
+
+/*
+ * El despacho Starken cuesta $0 en la tienda porque el envío se le paga a Starken al recibir
+ * (SPEC-tienda.md, D4). El aviso va como plazo de entrega de la tarifa: el pago por bloques
+ * muestra eso al lado de una tarifa de $0, y la descripción no. Es la única tarifa fija de la tienda.
+ */
+add_filter(
+	'woocommerce_package_rates',
+	static function ( array $tarifas ): array {
+		foreach ( $tarifas as $tarifa ) {
+			if ( 'flat_rate' === $tarifa->get_method_id() ) {
+				$tarifa->set_delivery_time( 'El envío lo pagas al recibir, directo a Starken.' );
+			}
+		}
+		return $tarifas;
+	}
+);
+
+/*
+ * El pago por bloques escribe "Gratis" ("Free", y "free" en el retiro) en todo envío de $0. En el
+ * despacho por pagar diría lo contrario de lo que pasa, así que dice "$0". Es una traducción de su
+ * JavaScript, que no pasa por los filtros de PHP.
+ */
+add_action(
+	'wp_enqueue_scripts',
+	static function (): void {
+		wp_add_inline_script(
+			'wp-hooks',
+			'wp.hooks.addFilter( "i18n.gettext_woocommerce", "fedal-tienda/sin-gratis", ( traduccion, texto ) => ( "free" === texto.toLowerCase() ? "$0" : traduccion ) );'
+		);
+	}
+);

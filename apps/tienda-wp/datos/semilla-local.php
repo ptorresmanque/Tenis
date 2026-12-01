@@ -75,3 +75,47 @@ foreach ( $tallas as $valor => $stock ) {
 	$variante->save();
 }
 WC_Product_Variable::sync( $id );
+
+// Entregas (T413). En tienda.fedal.cl se arman en WooCommerce › Ajustes › Envío (GUIA-TECNICA.txt,
+// sección 10). El despacho Starken cuesta $0 porque el envío se le paga a Starken al recibir.
+$chile = new WC_Shipping_Zone();
+$chile->set_zone_name( 'Chile' );
+$chile->add_location( 'CL', 'country' );
+$chile->save();
+$despacho = $chile->add_shipping_method( 'flat_rate' );
+update_option(
+	"woocommerce_flat_rate_{$despacho}_settings",
+	array(
+		'title'      => 'Despacho Starken por pagar',
+		'tax_status' => 'none',
+		'cost'       => '0',
+	)
+);
+
+// El retiro es el "Retiro local" del pago por bloques: con él no se pide dirección de envío.
+update_option(
+	'woocommerce_pickup_location_settings',
+	array(
+		'enabled'    => 'yes',
+		'title'      => 'Retiro en el club',
+		'tax_status' => 'none',
+		'cost'       => '',
+	)
+);
+update_option(
+	'pickup_location_pickup_locations',
+	array(
+		array(
+			'name'    => 'FEDAL Tennis Center',
+			'address' => array(
+				'address_1' => 'Lircay lt 42',
+				'city'      => 'Temuco',
+				'state'     => 'CL-AR',
+				'postcode'  => '',
+				'country'   => 'CL',
+			),
+			'details' => 'Horario de retiro: de 9:00 a 22:00.',
+			'enabled' => true,
+		),
+	)
+);

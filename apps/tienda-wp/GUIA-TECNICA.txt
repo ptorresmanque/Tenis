@@ -365,3 +365,48 @@ próximo .zip del tema.
 
 Las pruebas: e2e/tienda-wp-catalogo.e2e.ts (las seis categorías y el menú, la talla sin stock no
 se compra, "1 disponible" y "3 disponibles", la tabla de tallas solo en las zapatillas).
+
+
+10. Las entregas (T413, 2026-12-01)
+-----------------------------------
+
+Dos formas, las dos nativas de WooCommerce y de $0 en la tienda (D4):
+
+- Despacho Starken por pagar. WooCommerce › Ajustes › Envío › Zonas de envío: zona "Chile"
+  (región: Chile) con un "Precio fijo" llamado "Despacho Starken por pagar", impuesto "Ninguno" y
+  costo 0. El comprador le paga el envío a Starken al recibir; la tienda no cotiza ni hace
+  etiquetas.
+- Retiro en el club. WooCommerce › Ajustes › Envío › Retiro en local (el del pago por bloques):
+  activado, título "Retiro en el club", sin precio, y una ubicación "FEDAL Tennis Center",
+  Lircay lt 42, Temuco, La Araucanía, Chile, con el detalle "Horario de retiro: de 9:00 a
+  22:00." (horario confirmado por el usuario el 2026-12-01).
+
+WooCommerce › Ajustes › General: vende solo a Chile ("Vender a países específicos": Chile) y
+despacha a todos los países donde vende. Así no aparece la lista de todos los países y nadie
+puede elegir una dirección donde Starken no llega.
+
+Lo que pone el tema (functions.php):
+- El aviso "El envío lo pagas al recibir, directo a Starken." va como plazo de entrega de la tarifa
+  de precio fijo (filtro woocommerce_package_rates). Es lo único que el pago por bloques muestra
+  junto a una tarifa de $0: la descripción la tapa con "Gratis".
+- El pago por bloques escribe "Gratis" en todo envío de $0. Con el despacho por pagar, eso dice
+  lo contrario de lo que pasa, así que dice "$0". Es una traducción de su JavaScript
+  ("Free" y "free", dominio woocommerce), cambiada con wp.hooks en i18n.gettext_woocommerce.
+- Ojo: el filtro del aviso toma TODAS las tarifas de precio fijo. Si algún día se agrega otra,
+  hay que distinguirlas.
+
+Lo que hace el pago con cada forma:
+- Con "Enviar": pide la dirección de envío y muestra "Despacho Starken por pagar — $0 — El envío
+  lo pagas al recibir, directo a Starken."
+- Con "Retiro en el club": no pide dirección de envío y muestra la ubicación, la dirección y el
+  horario. SÍ pide la dirección de facturación (nombre, dirección, ciudad, región): el pago por
+  bloques la muestra siempre que se elige retiro (showBillingFields), y no hay ajuste para
+  sacarla.
+
+En local, datos/semilla-local.php arma la zona y el retiro, y blueprint.json deja la tienda
+vendiendo solo a Chile.
+
+Las pruebas: e2e/tienda-wp-entregas.e2e.ts (el retiro muestra dirección y horario y no pide
+dirección de envío; el despacho avisa que se paga al recibir, pide la dirección y solo ofrece
+Chile; el pago nunca dice "Gratis"). Ojo: Playground deja a todos los navegadores con la sesión
+del admin, y su carro se guarda entre pruebas.

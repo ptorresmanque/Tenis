@@ -51,6 +51,11 @@
 				"blogname": "Tienda FEDAL Tennis Center",
 				"timezone_string": "America/Santiago",
 				"woocommerce_default_country": "CL:CL-AR",
+				"woocommerce_allowed_countries": "specific",
+				"woocommerce_specific_allowed_countries": [
+					"CL"
+				],
+				"woocommerce_ship_to_countries": "",
 				"woocommerce_currency": "CLP",
 				"woocommerce_price_num_decimals": "0",
 				"woocommerce_price_thousand_sep": ".",
