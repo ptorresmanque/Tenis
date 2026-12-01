@@ -400,7 +400,8 @@ Lo que hace el pago con cada forma:
 - Con "Retiro en el club": no pide dirección de envío y muestra la ubicación, la dirección y el
   horario. SÍ pide la dirección de facturación (nombre, dirección, ciudad, región): el pago por
   bloques la muestra siempre que se elige retiro (showBillingFields), y no hay ajuste para
-  sacarla.
+  sacarla. El usuario decidió dejarla así (2026-12-01): sacarla pedía
+  código propio en el pago.
 
 En tienda.fedal.cl, configurado y comprobado el 2026-12-01: el .zip del tema con estos filtros lo
 subió el usuario, y el pago (como admin, con la zapatilla de prueba en el carro, que después se
