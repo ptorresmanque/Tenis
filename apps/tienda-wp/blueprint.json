@@ -68,6 +68,10 @@
 		},
 		{
 			"step": "runPHP",
+			"code": "<?php require '/wordpress/wp-content/datos-tienda/semilla-local.php';"
+		},
+		{
+			"step": "runPHP",
 			"code": "<?php require '/wordpress/wp-load.php'; update_option( 'show_on_front', 'page' ); update_option( 'page_on_front', wc_get_page_id( 'shop' ) ); wp_delete_post( 1, true ); wp_delete_post( 2, true );"
 		}
 	]

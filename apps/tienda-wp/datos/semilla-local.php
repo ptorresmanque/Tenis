@@ -1,0 +1,77 @@
+<?php
+/**
+ * Semilla de la tienda local de Playground (T412). La corre blueprint.json al arrancar.
+ *
+ * En tienda.fedal.cl el catálogo se arma desde wp-admin (GUIA-TECNICA.txt, sección 9). Esto existe
+ * solo para que las pruebas locales vean lo mismo que allá: si cambia una cosa, cambia la otra.
+ *
+ * @package fedal-tienda
+ */
+
+require '/wordpress/wp-load.php';
+
+$categorias = array();
+foreach ( array( 'Zapatillas', 'Raquetas', 'Ropa', 'Pelotas', 'Cuerdas', 'Accesorios' ) as $nombre ) {
+	$categorias[ $nombre ] = wp_insert_term( $nombre, 'product_cat' )['term_id'];
+}
+
+// Atributos globales. La talla de zapatilla va en CL (usuario, 2026-12-01). El grip, con el número
+// de la raqueta y su medida en pulgadas.
+$atributos = array(
+	'talla' => array( 'Talla', array( '39', '40', '41', '42' ) ),
+	'color' => array( 'Color', array( 'Negro', 'Blanco', 'Azul' ) ),
+	'grip'  => array( 'Grip', array( 'L0 (4")', 'L1 (4 1/8")', 'L2 (4 1/4")', 'L3 (4 3/8")', 'L4 (4 1/2")', 'L5 (4 5/8")' ) ),
+);
+foreach ( $atributos as $slug => $atributo ) {
+	wc_create_attribute(
+		array(
+			'name'     => $atributo[0],
+			'slug'     => $slug,
+			'order_by' => 'menu_order',
+		)
+	);
+	// La taxonomía pa_* recién existe en la próxima carga de WordPress; aquí hace falta ya.
+	register_taxonomy( 'pa_' . $slug, 'product' );
+	foreach ( $atributo[1] as $valor ) {
+		wp_insert_term( $valor, 'pa_' . $slug );
+	}
+}
+
+// El producto simple que ya creó el blueprint va a Pelotas.
+$pelotas = get_page_by_path( 'tubo-de-pelotas-de-prueba', OBJECT, 'product' );
+wp_set_object_terms( $pelotas->ID, array( $categorias['Pelotas'] ), 'product_cat' );
+
+// La zapatilla, con una variante por talla y stock propio. La 41 queda sin stock: sirve para
+// probar que no se puede comprar (la venta por encargo está apagada, usuario, 2026-12-01).
+$tallas = array(
+	'39' => 3,
+	'40' => 1,
+	'41' => 0,
+	'42' => 5,
+);
+
+$talla = new WC_Product_Attribute();
+$talla->set_id( wc_attribute_taxonomy_id_by_name( 'talla' ) );
+$talla->set_name( 'pa_talla' );
+$talla->set_options( array_map( static fn ( $valor ) => get_term_by( 'name', (string) $valor, 'pa_talla' )->term_id, array_keys( $tallas ) ) );
+$talla->set_visible( true );
+$talla->set_variation( true );
+
+$zapatilla = new WC_Product_Variable();
+$zapatilla->set_name( 'Zapatilla de tenis de prueba' );
+$zapatilla->set_status( 'publish' );
+$zapatilla->set_category_ids( array( $categorias['Zapatillas'] ) );
+$zapatilla->set_attributes( array( $talla ) );
+$id = $zapatilla->save();
+
+foreach ( $tallas as $valor => $stock ) {
+	$variante = new WC_Product_Variation();
+	$variante->set_parent_id( $id );
+	$variante->set_attributes( array( 'pa_talla' => get_term_by( 'name', (string) $valor, 'pa_talla' )->slug ) );
+	$variante->set_regular_price( '64990' );
+	$variante->set_manage_stock( true );
+	$variante->set_stock_quantity( $stock );
+	$variante->set_backorders( 'no' );
+	$variante->save();
+}
+WC_Product_Variable::sync( $id );

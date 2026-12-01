@@ -28,3 +28,25 @@ add_filter(
 		return $block;
 	}
 );
+
+/*
+ * Las zapatillas se cargan en talla chilena (CL) y la ficha trae la tabla de equivalencias con
+ * US, EU y centímetros (usuario, 2026-12-01). Va como una pestaña más de la ficha, solo en la
+ * categoría Zapatillas. La tabla vive en el tema (partes/tabla-de-tallas.php) y no en cada
+ * producto, para que sea una sola y no se desordene al cargar productos.
+ */
+add_filter(
+	'woocommerce_product_tabs',
+	static function ( array $pestanas ): array {
+		if ( has_term( 'zapatillas', 'product_cat' ) ) {
+			$pestanas['tabla_de_tallas'] = array(
+				'title'    => 'Tabla de tallas',
+				'priority' => 15,
+				'callback' => static function (): void {
+					require get_theme_file_path( 'partes/tabla-de-tallas.php' );
+				},
+			);
+		}
+		return $pestanas;
+	}
+);

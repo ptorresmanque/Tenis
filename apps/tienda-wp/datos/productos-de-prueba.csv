@@ -1,0 +1,7 @@
+Type,SKU,Name,Published,Visibility in catalog,Short description,In stock?,Stock,Backorders allowed?,Regular price,Categories,Parent,Attribute 1 name,Attribute 1 value(s),Attribute 1 visible,Attribute 1 global
+simple,PRUEBA-PELOTAS,Tubo de pelotas de prueba,1,visible,"Producto de prueba: no se vende. Se borra antes de abrir la tienda.",1,12,0,5000,Pelotas,,,,,
+variable,PRUEBA-ZAPATILLA,Zapatilla de tenis de prueba,1,visible,"Producto de prueba: no se vende. Se borra antes de abrir la tienda.",1,,0,,Zapatillas,,Talla,"39, 40, 41, 42",1,1
+variation,PRUEBA-ZAPATILLA-39,,1,visible,,1,3,0,64990,,PRUEBA-ZAPATILLA,Talla,39,,1
+variation,PRUEBA-ZAPATILLA-40,,1,visible,,1,1,0,64990,,PRUEBA-ZAPATILLA,Talla,40,,1
+variation,PRUEBA-ZAPATILLA-41,,1,visible,,0,0,0,64990,,PRUEBA-ZAPATILLA,Talla,41,,1
+variation,PRUEBA-ZAPATILLA-42,,1,visible,,1,5,0,64990,,PRUEBA-ZAPATILLA,Talla,42,,1
