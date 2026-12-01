@@ -135,16 +135,20 @@ JS
 );
 
 /*
- * WooCommerce 11.3 corta el pago cuando otra petición cambió la sesión al mismo tiempo, y lo dice en
- * inglés: la traducción es_CL todavía no trae este texto. Se vio al volver de un pago rechazado en
- * Webpay (T414).
+ * Textos de WooCommerce que la traducción es_CL deja en inglés o traduce mal (T414):
+ * - WooCommerce 11.3 corta el pago cuando otra petición cambió la sesión al mismo tiempo, y lo dice
+ *   en inglés. Se vio al volver de un pago rechazado en Webpay.
+ * - La línea del retiro en el pedido, en "Pedido recibido" y en los correos: es_CL dice "Colección
+ *   de FEDAL Tennis Center:" (de "Collection from").
  */
 add_filter(
 	'gettext_woocommerce',
 	static function ( string $traduccion, string $texto ): string {
-		return 'Your cart changed during checkout. Please review it and try again.' === $texto
-			? 'Tu carro cambió mientras pagabas. Revísalo e inténtalo de nuevo.'
-			: $traduccion;
+		$en_chileno = array(
+			'Your cart changed during checkout. Please review it and try again.' => 'Tu carro cambió mientras pagabas. Revísalo e inténtalo de nuevo.',
+			'Collection from <strong>%s</strong>:' => 'Retiro en <strong>%s</strong>:',
+		);
+		return $en_chileno[ $texto ] ?? $traduccion;
 	},
 	10,
 	2
