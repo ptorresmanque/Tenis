@@ -213,3 +213,60 @@ Transbank en transbankdevelopers.cl (en el banco de prueba se elige Aceptar o Re
 La orden de compra que el plugin le manda a Transbank sale como "wc-<8 caracteres al azar>-<n.º
 de pedido>" (en la prueba, wc-c7d80f63-12). Con el mismo código de comercio que fedal.cl, no
 debería chocar con las órdenes del sitio.
+
+
+7. El tema hijo fedal-tienda (T410, 2026-12-01)
+-----------------------------------------------
+
+Tema padre: Twenty Twenty-Five (D2). WordPress lo trae incluido; no hace falta instalarlo.
+Tema hijo: apps/tienda-wp/fedal-tienda/, con solo dos archivos y las fuentes:
+- style.css: el encabezado que declara el tema (Template: twentytwentyfive). Sin CSS.
+- theme.json: la marca. WordPress lo mezcla con el del padre.
+- assets/fonts/: Barlow 400, 500, 600 y 700, y Barlow Condensed 600 y 700, las mismas woff2 de
+  fedal.cl (apps/web/src/fuentes/, subconjunto latin). Unos 85 KB, más la licencia OFL. Se
+  sirven desde tienda.fedal.cl: ninguna petición a Google Fonts.
+
+La paleta. Un theme.json hijo REEMPLAZA la paleta entera del padre, y los estilos y patrones de
+Twenty Twenty-Five usan los nombres base, contrast y accent-1 a accent-6. Por eso se conservan
+esos nombres y se les dan los colores del club (design-system/club-de-tenis/MASTER.md):
+
+  base       #FFFFFF  fondo de página (blanco, para que las fotos de producto no queden en
+                      un recuadro; fedal.cl usa #F4F8FD, que aquí queda en accent-5)
+  contrast   #0F172A  texto
+  accent-1   #EBF4FF  celeste (donde el padre usaba el amarillo de fondo)
+  accent-2   #D1FAE5  verde suave (donde el padre usaba el rosado)
+  accent-3   #0B4F9E  azul FEDAL: botones y enlaces (donde el padre usaba el morado)
+  accent-4   #475569  texto secundario
+  accent-5   #F4F8FD  fondo de secciones
+  accent-6   #DCE7F5  bordes
+  azul-hover #1565C0  botones y enlaces al pasar el mouse
+
+Las letras: el texto en Barlow 400 y los títulos en Barlow Condensed 700, como fedal.cl. Los
+botones (incluidos los de WooCommerce: "Agregar al carrito", "Realizar el pedido") en azul con
+texto blanco y esquinas rectas, como fedal.cl: el bloque de botón del núcleo trae
+border-radius 9999px (píldora) y Twenty Twenty-Five no lo cambia.
+
+CSS propio (styles.css de theme.json, porque un tema de bloques no carga el style.css del hijo):
+- La fila de cantidad y "Agregar al carrito" de la ficha. WooCommerce la arma como grilla fija
+  (cantidad y botón siempre lado a lado). Entre 782 y ~830 px de ancho la ficha pone foto y
+  resumen lado a lado, la columna del resumen queda en ~160 px y el botón se salía de la
+  pantalla. Ahora la fila es flex con wrap: si no cabe, el botón baja a la línea siguiente.
+  Solo afecta la fila que tiene el botón (:has), no la tabla de variantes.
+- La cantidad con min-height de 2.75rem (44 px, el mínimo para tocar con el dedo): al quedar
+  sola en su línea, sin la grilla que la estiraba, medía 20 px.
+
+Cómo se sube a tienda.fedal.cl: un .zip de la carpeta (T411):
+  cd apps/tienda-wp && zip -r fedal-tienda.zip fedal-tienda -x '*.DS_Store'
+y wp-admin › Apariencia › Temas › Añadir nuevo tema › Subir tema.
+
+En local, Playground monta la carpeta en wp-content/themes/fedal-tienda (configuración
+"tienda-wp" de .claude/launch.json) y el blueprint lo activa: un cambio en theme.json se ve al
+recargar, sin reiniciar.
+
+La prueba: e2e/tienda-wp-tema.e2e.ts. Botones azules y rectos en la ficha y en la grilla;
+títulos en Barlow Condensed y texto en Barlow, las dos cargadas; ninguna petición a Google Fonts y
+todas las woff2 del propio dominio; a 375, 768 y 790 px, sin desborde en portada, ficha, carro y
+pago, y la cantidad con 44 px de alto.
+
+Pendiente para T411: el logo (se sube en wp-admin, no va en el tema), la cabecera y el pie, y
+textos que WooCommerce deja en inglés en la ficha ("Category:").

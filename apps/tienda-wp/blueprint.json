@@ -42,6 +42,10 @@
 			"pluginPath": "transbank-webpay-plus-rest/webpay-rest.php"
 		},
 		{
+			"step": "activateTheme",
+			"themeFolderName": "fedal-tienda"
+		},
+		{
 			"step": "setSiteOptions",
 			"options": {
 				"blogname": "Tienda FEDAL Tennis Center",
