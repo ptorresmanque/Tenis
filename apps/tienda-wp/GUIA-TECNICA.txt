@@ -414,3 +414,70 @@ Las pruebas: e2e/tienda-wp-entregas.e2e.ts (el retiro muestra dirección y horar
 dirección de envío; el despacho avisa que se paga al recibir, pide la dirección y solo ofrece
 Chile; el pago nunca dice "Gratis"). Ojo: Playground deja a todos los navegadores con la sesión
 del admin, y su carro se guarda entre pruebas.
+
+
+11. Webpay Plus en integración (T414, 2026-12-01)
+-------------------------------------------------
+
+En tienda.fedal.cl:
+- Plugins › Agregar plugin › "Transbank Webpay" de Transbank Developers
+  (transbank-webpay-plus-rest), versión 1.14.0. Instalado y activado el 2026-12-01.
+- Actualizaciones automáticas: apagadas (lo están en todos los plugins). Se actualiza a mano, después
+  de probar cada versión en integración (en local, con las pruebas de abajo).
+- WooCommerce › Ajustes › Pagos › Webpay Plus: "Activo", ambiente "Integración" (TEST). El plugin trae
+  ya el código de comercio público de integración (597055555532) y su llave; las de producción las
+  escribe el usuario en T422. Oneclick queda apagado.
+- Transbank › Diagnóstico › "Verificar conexión" de Webpay Plus: "Conexión OK", entorno Integración.
+  El diagnóstico avisa "El plugin no ha sido testeado con esta versión" de PHP (8.3.37): las compras
+  de prueba funcionan, pero queda anotado como riesgo.
+- Se usa con el pago por bloques: el pago clásico tiene abierto el issue #387 (no muestra el mensaje
+  después de un rechazo).
+
+Lo que ve el comprador al volver de Webpay:
+- Aprobada: "Pedido recibido", "Gracias. Tu pedido ha sido recibido." y "Transacción aprobada" con
+  el detalle del pago (orden de compra, código de autorización, últimos 4 dígitos). El pedido queda
+  "Procesando" y el stock baja.
+- Rechazada (el banco la rechaza): vuelve al pago con el carro intacto y el aviso "Tu transacción no
+  pudo ser autorizada. Ningún cobro fue realizado." El pedido queda "Fallido" y el stock no baja.
+- Anulada ("Anular compra y volver" en Webpay): vuelve al pago con "Anulaste el pago en Webpay. No se
+  hizo ningún cobro: puedes intentarlo de nuevo." El pedido queda "Pendiente de pago".
+
+Los textos de anulación los escribe el JavaScript del plugin, fijos y sin traducción, de usted y con
+"orden" ("Orden cancelada por el usuario. Por favor, reintente el pago."). El tema los cambia por unos
+en tuteo después de que el plugin pone los suyos (functions.php, script en línea sobre
+tbk-front-notice-handler, códigos 9 a 12 de transbank_status). Si una versión nueva del plugin cambia
+esos textos o el nombre del script, hay que revisar ese bloque.
+
+Ojo con los pedidos pendientes: un pedido "Pendiente de pago" (por ejemplo, una anulada) aparta su
+stock por 60 minutos (WooCommerce › Ajustes › Productos › Inventario › "Mantener en inventario"), y
+después WooCommerce lo cancela solo. Con tallas de una sola unidad, un intento abandonado deja esa
+talla sin vender por una hora. Se puede bajar ese tiempo; queda como decisión del club.
+
+WooCommerce 11.3 a veces corta el pago, al volver de Webpay, porque otra petición cambió la sesión
+al mismo tiempo ("Error al finalizar compra" con un botón "Reintentar"). El texto venía en inglés
+("Your cart changed during checkout...") y el tema lo traduce: "Tu carro cambió mientras pagabas.
+Revísalo e inténtalo de nuevo."
+
+La fecha del pedido sale "1 de Diciembre de 2026": es el formato de WordPress en español de Chile
+(Ajustes › Generales), que el blueprint también deja en local.
+
+Las pruebas: e2e/tienda-wp-webpay.e2e.ts, contra la tienda local, que va a webpay3gint.transbank.cl
+(necesita red). Aprobada, rechazada y anulada; mira el mensaje, el estado del pedido en wp-admin y el
+stock del tubo de pelotas (con control de stock y 99 unidades en local, ver datos/semilla-local.php).
+Los datos de prueba son los públicos de transbankdevelopers.cl (Cómo empezar › Tarjetas de prueba):
+VISA 4051 8856 0044 6623, CVV 123, cualquier vencimiento; banco de prueba con RUT 11.111.111-1 y
+clave 123, donde se elige Aceptar o Rechazar. Lo que se aprendió:
+- El formulario de Webpay valida tecla por tecla: con fill() no reconoce el vencimiento.
+- El banco de prueba a veces es la página entera y a veces un iframe dentro de Webpay.
+- La MASTERCARD de prueba (5186 0595 5959 0568) no vuelve a la tienda: Webpay muestra el rechazo
+  dentro de su página y ofrece "Intentar nuevamente". El rechazo que vuelve es el del banco de prueba.
+- El ambiente de integración a veces falla por su lado ("Tu transacción no se pudo llevar a cabo"
+  antes del banco), sobre todo después de muchas transacciones seguidas: las pruebas tienen un
+  reintento.
+- Playground: si al arrancar fallan las traducciones ("Error downloading translations"), WooCommerce
+  queda en inglés (/cart/, "Login") y las pruebas fallan; hay que reiniciarlo. Y Playground entra a
+  todos como admin: el carro y la dirección del admin duran entre pruebas, por eso cada prueba vacía
+  el carro y llena la dirección.
+
+Los correos del pedido no se prueban en local (Playground no manda correo): se ven con la compra de
+prueba en tienda.fedal.cl.

@@ -37,9 +37,17 @@ foreach ( $atributos as $slug => $atributo ) {
 	}
 }
 
-// El producto simple que ya creó el blueprint va a Pelotas.
+// El producto simple que ya creó el blueprint va a Pelotas, con control de stock: la prueba de Webpay
+// (T414) mira que el stock baje con la compra aprobada y no con las otras. 99 y no 12 como en
+// tienda.fedal.cl porque cada anulada deja un pedido pendiente que aparta una unidad por 60 minutos,
+// y con 12 la prueba se queda sin stock a la quinta corrida.
 $pelotas = get_page_by_path( 'tubo-de-pelotas-de-prueba', OBJECT, 'product' );
 wp_set_object_terms( $pelotas->ID, array( $categorias['Pelotas'] ), 'product_cat' );
+$tubo = wc_get_product( $pelotas->ID );
+$tubo->set_manage_stock( true );
+$tubo->set_stock_quantity( 99 );
+$tubo->set_backorders( 'no' );
+$tubo->save();
 
 // La zapatilla, con una variante por talla y stock propio. La 41 queda sin stock: sirve para
 // probar que no se puede comprar (la venta por encargo está apagada, usuario, 2026-12-01).

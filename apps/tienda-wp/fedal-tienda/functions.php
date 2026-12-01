@@ -95,3 +95,57 @@ add_action(
 		);
 	}
 );
+
+/*
+ * Al volver de Webpay sin pagar, el plugin de Transbank deja ?transbank_status=N en la dirección y su
+ * JavaScript escribe el aviso con textos fijos, sin traducción. Los de anulación hablan de "orden" y
+ * de usted ("reintente el pago", "contacte al comercio"); aquí se cambian por unos en tuteo, después
+ * de que el plugin pone el suyo. El de rechazo (8) ya está bien y no se toca.
+ */
+add_action(
+	'wp_enqueue_scripts',
+	static function (): void {
+		if ( ! wp_script_is( 'tbk-front-notice-handler', 'enqueued' ) ) {
+			return;
+		}
+		wp_add_inline_script(
+			'tbk-front-notice-handler',
+			<<<'JS'
+( () => {
+	const textos = {
+		9: 'Anulaste el pago en Webpay. No se hizo ningún cobro: puedes intentarlo de nuevo.',
+		10: 'El pago se anuló porque el formulario de Webpay estuvo mucho rato sin uso. Puedes intentarlo de nuevo.',
+		11: 'El pago se anuló por un error en el formulario de Webpay. Puedes intentarlo de nuevo.',
+		12: 'No pudimos procesar el pago. Si vuelve a pasar, escríbenos a tienda@fedal.cl.',
+	};
+	const texto = textos[ new URLSearchParams( location.search ).get( 'transbank_status' ) ];
+	if ( ! texto ) {
+		return;
+	}
+	const avisos = wp.data.dispatch( 'core/notices' );
+	wp.data.select( 'core/notices' ).getNotices( 'wc/checkout' )
+		.filter( ( aviso ) => /reintente el pago|contacte al comercio/.test( aviso.content ) )
+		.forEach( ( aviso ) => avisos.removeNotice( aviso.id, 'wc/checkout' ) );
+	avisos.createErrorNotice( texto, { context: 'wc/checkout' } );
+} )();
+JS
+		);
+	},
+	20
+);
+
+/*
+ * WooCommerce 11.3 corta el pago cuando otra petición cambió la sesión al mismo tiempo, y lo dice en
+ * inglés: la traducción es_CL todavía no trae este texto. Se vio al volver de un pago rechazado en
+ * Webpay (T414).
+ */
+add_filter(
+	'gettext_woocommerce',
+	static function ( string $traduccion, string $texto ): string {
+		return 'Your cart changed during checkout. Please review it and try again.' === $texto
+			? 'Tu carro cambió mientras pagabas. Revísalo e inténtalo de nuevo.'
+			: $traduccion;
+	},
+	10,
+	2
+);
