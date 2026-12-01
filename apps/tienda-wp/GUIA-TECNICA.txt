@@ -316,3 +316,52 @@ Avatares.
 Las pruebas: e2e/tienda-wp-cabecera-pie.e2e.ts (logo y su enlace, menú sin páginas de ejemplo,
 la portada es la tienda, el pie, "Categoría:" en la ficha). Corren contra la tienda local, que con
 el blueprint también tiene la tienda de portada y no tiene contenido de ejemplo.
+
+
+9. El catálogo (T412, 2026-12-01)
+---------------------------------
+
+Categorías (Productos › Categorías): Zapatillas, Raquetas, Ropa, Pelotas, Cuerdas y Accesorios,
+con esos slugs. Van en el menú, dentro de "Tienda" (parts/header.html). Ojo: cuando el menú tiene
+submenú, WooCommerce deja de insertar solo los íconos de cuenta y carro, así que la cabecera los
+trae escritos (bloques customer-account y mini-cart).
+
+Atributos globales (Productos › Atributos), con orden personalizado:
+- Talla: en talla chilena (CL), decisión del usuario del 2026-12-01. Por ahora 39 a 42; las que
+  falten se agregan al cargar los productos.
+- Color: Azul, Blanco, Negro.
+- Grip: L0 (4"), L1 (4 1/8"), L2 (4 1/4"), L3 (4 3/8"), L4 (4 1/2"), L5 (4 5/8").
+
+La tabla de tallas: una pestaña "Tabla de tallas" en la ficha, solo en la categoría Zapatillas
+(functions.php y partes/tabla-de-tallas.php). Es la de nike.cl, de hombre y de mujer: CL, US y
+largo del pie en cm. Coincide con las de Wilson y New Balance Chile. Al cargar productos de otras
+marcas, ojo: Asics se separa en las tallas altas, Head y Joma llaman "Nacional" a otra escala, y
+Babolat y Adidas venden por talla US. Hay que pasarlas a CL con la tabla de la marca.
+
+Venta por encargo: apagada (usuario, 2026-12-01). En cada variante, "¿Permitir reservas?" en
+"No permitir". Una talla sin stock se ve en la lista, sale "Agotado" y el botón queda
+deshabilitado.
+
+Stock bajo (WooCommerce › Ajustes › Productos › Inventario): umbral 2 y agotado en 0; los dos
+avisos van a tienda@fedal.cl.
+OJO: en WooCommerce 11.3.1 el aviso solo sale cuando un PEDIDO descuenta stock
+(wc_reduce_stock_levels). Si se baja el stock a mano en wp-admin, no llega nada.
+Prueba del 2026-12-01: con el tubo de pelotas en 2, un pedido manual (#25, 1 tubo, sin cliente,
+"Procesando") bajó el stock de 2 a 1 y a tienda@fedal.cl llegaron "[Tienda FEDAL Tennis Center]
+Producto con pocas existencias" y "Tienes un nuevo pedido: #25". Después el pedido se canceló
+(devolvió la unidad), quedó en la papelera, y el tubo volvió a 12.
+
+Los productos de prueba en tienda.fedal.cl: datos/productos-de-prueba.csv, importado por
+Productos › Importar. Los encabezados van en inglés para que WooCommerce los asigne solo.
+- "Tubo de pelotas de prueba" (id 20, PRUEBA-PELOTAS): $5.000, stock 12, en Pelotas.
+- "Zapatilla de tenis de prueba" (id 19, PRUEBA-ZAPATILLA): $64.990, tallas 39, 40, 41 y 42 con
+  stock 3, 1, 0 y 5.
+Se borran antes de abrir: la descripción corta dice "Producto de prueba: no se vende".
+En local, el blueprint arma lo mismo con datos/semilla-local.php.
+
+"1 disponible": la traducción es_CL dice "1 disponibles". Lo arregla un filtro de functions.php
+(woocommerce_get_availability_text), que todavía no está en tienda.fedal.cl: se sube con el
+próximo .zip del tema.
+
+Las pruebas: e2e/tienda-wp-catalogo.e2e.ts (las seis categorías y el menú, la talla sin stock no
+se compra, "1 disponible" y "3 disponibles", la tabla de tallas solo en las zapatillas).

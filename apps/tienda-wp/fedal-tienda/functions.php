@@ -31,7 +31,7 @@ add_filter(
 
 /*
  * Las zapatillas se cargan en talla chilena (CL) y la ficha trae la tabla de equivalencias con
- * US, EU y centímetros (usuario, 2026-12-01). Va como una pestaña más de la ficha, solo en la
+ * US y el largo del pie en centímetros (usuario, 2026-12-01). Va como una pestaña más de la ficha, solo en la
  * categoría Zapatillas. La tabla vive en el tema (partes/tabla-de-tallas.php) y no en cada
  * producto, para que sea una sola y no se desordene al cargar productos.
  */
@@ -49,4 +49,17 @@ add_filter(
 		}
 		return $pestanas;
 	}
+);
+
+/*
+ * La traducción es_CL de "%s in stock" es "%s disponibles", también con una sola unidad: la ficha
+ * decía "1 disponibles".
+ */
+add_filter(
+	'woocommerce_get_availability_text',
+	static function ( string $texto, WC_Product $producto ): string {
+		return 1 === $producto->get_stock_quantity() ? str_replace( '1 disponibles', '1 disponible', $texto ) : $texto;
+	},
+	10,
+	2
 );
