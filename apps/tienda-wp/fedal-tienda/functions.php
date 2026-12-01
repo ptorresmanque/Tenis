@@ -135,11 +135,14 @@ JS
 );
 
 /*
- * Textos de WooCommerce que la traducción es_CL deja en inglés o traduce mal (T414):
+ * Textos de WooCommerce que la traducción es_CL deja en inglés o traduce mal (T414 y T415):
  * - WooCommerce 11.3 corta el pago cuando otra petición cambió la sesión al mismo tiempo, y lo dice
  *   en inglés. Se vio al volver de un pago rechazado en Webpay.
  * - La línea del retiro en el pedido, en "Pedido recibido" y en los correos: es_CL dice "Colección
  *   de FEDAL Tennis Center:" (de "Collection from").
+ * - Cuando el correo no está en la lista de un cupón (el de socios, T415), WooCommerce pide "ingresa
+ *   una dirección de correo electrónico válida", y el correo sí es válido. Son dos textos, uno al
+ *   aplicar el cupón y otro al pagar; los dos llevan el código con %s, que el nuestro no usa.
  */
 add_filter(
 	'gettext_woocommerce',
@@ -147,6 +150,8 @@ add_filter(
 		$en_chileno = array(
 			'Your cart changed during checkout. Please review it and try again.' => 'Tu carro cambió mientras pagabas. Revísalo e inténtalo de nuevo.',
 			'Collection from <strong>%s</strong>:' => 'Retiro en <strong>%s</strong>:',
+			'Please enter a valid email at checkout to use coupon code "%s".' => 'Este cupón es solo para socios del club. Usa el correo con que estás inscrito en el club, o escríbenos a tienda@fedal.cl.',
+			'Please enter a valid email to use coupon code "%s".' => 'Este cupón es solo para socios del club. Usa el correo con que estás inscrito en el club, o escríbenos a tienda@fedal.cl.',
 		);
 		return $en_chileno[ $texto ] ?? $traduccion;
 	},

@@ -127,3 +127,19 @@ update_option(
 		),
 	)
 );
+
+// Cupones (T415). El de socio: 15 %, solo con un correo de la lista (en tienda.fedal.cl la lista la
+// mantiene la administración). Uno abierto de prueba, del 10 %. Ninguno es de "uso individual", así
+// que se suman: cada porcentaje sobre el precio (usuario, 2026-12-01).
+$socios = new WC_Coupon();
+$socios->set_code( 'socios15' );
+$socios->set_discount_type( 'percent' );
+$socios->set_amount( 15 );
+$socios->set_email_restrictions( array( 'socia@ejemplo.cl' ) );
+$socios->save();
+
+$abierto = new WC_Coupon();
+$abierto->set_code( 'prueba10' );
+$abierto->set_discount_type( 'percent' );
+$abierto->set_amount( 10 );
+$abierto->save();
