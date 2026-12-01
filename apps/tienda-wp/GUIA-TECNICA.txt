@@ -481,3 +481,17 @@ clave 123, donde se elige Aceptar o Rechazar. Lo que se aprendió:
 
 Los correos del pedido no se prueban en local (Playground no manda correo): se ven con la compra de
 prueba en tienda.fedal.cl.
+
+Compra de prueba en tienda.fedal.cl (2026-12-01): la hizo el usuario con su sesión de admin (con
+"Próximamente" la tienda no se ve como invitado), con la VISA de prueba y "Retiro en el club".
+Pedido #28 "Procesando", Webpay "Autorizada" (código 1213, tarjeta 6623), el tubo de 12 a 11, y a
+tienda@fedal.cl llegaron "Tienes un nuevo pedido: #28" y el correo del comprador (con la sesión de
+admin, el correo del comprador viene precargado con el de la cuenta, tienda@fedal.cl). Después el
+pedido se canceló (el tubo volvió a 12) y quedó en la papelera.
+- El correo del comprador decía "Colección de FEDAL Tennis Center:" en la línea del retiro (de
+  "Collection from"). El tema lo cambia por "Retiro en" (mismo filtro gettext_woocommerce que el del
+  carro); comprobado en Mi cuenta › Pedidos con el tema subido.
+- Comprobado también el aviso de la anulada con el tema subido (/finalizar-compra/?transbank_status=9
+  con algo en el carro).
+- Quedan como están dos giros de la traducción oficial en el correo: "Te informamos de que..." y
+  "lo que has pedido".
