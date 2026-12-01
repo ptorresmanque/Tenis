@@ -1,0 +1,3 @@
+# Los certificados raíz que se montan en la tienda local de Playground (GUIA-TECNICA.txt, sección 6).
+# Son públicos, pero son del computador de cada uno: no se versionan.
+.certs/

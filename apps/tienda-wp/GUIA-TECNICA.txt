@@ -168,3 +168,48 @@ Quedan para después:
 - Ojo: los correos propios de WordPress (avisos al admin) salen de wordpress@tienda.fedal.cl, el
   subdominio sin DMARC propio. A los compradores no les afecta: sus correos (pedido, cuenta,
   contraseña) los manda WooCommerce desde tienda@fedal.cl.
+
+
+6. La tienda local en WordPress Playground (T409, 2026-12-01)
+-------------------------------------------------------------
+
+Espiga con resultado positivo: Playground (con Node, sin PHP ni Docker) levanta WooCommerce con el
+plugin de Transbank, y una compra con Webpay de integración se aprueba y vuelve a la tienda local
+(pedido "Procesando" con "Transacción aprobada"). Las pruebas de punta a punta pueden correr en
+local, incluido el pago.
+
+Cómo se levanta:
+1. Una sola vez, los certificados raíz (ver "El tropiezo" abajo):
+     mkdir -p apps/tienda-wp/.certs && cp /etc/ssl/cert.pem apps/tienda-wp/.certs/ca-certificates.crt
+   apps/tienda-wp/.certs/ no se versiona (apps/tienda-wp/.gitignore).
+2. El servidor, desde la carpeta del repo (o con la configuración "tienda-wp" de
+   .claude/launch.json, que hace lo mismo):
+     npx -y @wp-playground/cli@latest server --blueprint=apps/tienda-wp/blueprint.json \
+       --port=9400 --login --mount=$PWD/apps/tienda-wp/.certs:/etc/ssl/certs
+   Tarda unos 2 minutos en estar listo ("Ready! WordPress is running on http://127.0.0.1:9400").
+   Cada arranque parte de cero: el blueprint es la fuente de la configuración local.
+3. Las pruebas (e2e/ no se versiona):
+     npx playwright test -c e2e/tienda-wp.config.ts
+
+Lo que hace apps/tienda-wp/blueprint.json:
+- Instala WooCommerce y Transbank Webpay SIN activarlos, pone el idioma es_CL y recién después
+  los activa. En otro orden, WooCommerce crea sus páginas en inglés (/shop/, /cart/): su
+  traducción todavía no está cuando se activa.
+- Pesos chilenos sin decimales, Chile › La Araucanía, America/Santiago, sin "Próximamente".
+- Webpay Plus activo en ambiente TEST (integración). El plugin trae solo el código de comercio
+  público de integración (597055555532) y su llave pública: no hay nada secreto en el blueprint.
+- Un producto virtual de prueba de $5.000 (virtual para no depender del envío).
+- "Error downloading translations for plugin" en el arranque es Transbank, que no tiene
+  traducciones en wordpress.org; sus textos ya están en español.
+
+El tropiezo: el PHP de Playground no trae certificados raíz, y el SDK de Transbank llama a
+webpay3gint.transbank.cl con cURL: "cURL error 77: error setting certificate verify
+locations: CAfile: /etc/ssl/certs/ca-certificates.crt". El blueprint no puede escribir en /etc
+(pasos mkdir y cp: "Could not write"), así que se monta un archivo del computador en esa ruta.
+
+Para la compra de prueba en integración, las tarjetas y el banco de prueba son los que publica
+Transbank en transbankdevelopers.cl (en el banco de prueba se elige Aceptar o Rechazar).
+
+La orden de compra que el plugin le manda a Transbank sale como "wc-<8 caracteres al azar>-<n.º
+de pedido>" (en la prueba, wc-c7d80f63-12). Con el mismo código de comercio que fedal.cl, no
+debería chocar con las órdenes del sitio.
