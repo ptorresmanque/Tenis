@@ -495,3 +495,45 @@ pedido se canceló (el tubo volvió a 12) y quedó en la papelera.
   con algo en el carro).
 - Quedan como están dos giros de la traducción oficial en el correo: "Te informamos de que..." y
   "lo que has pedido".
+
+
+12. Los cupones (T415, 2026-12-01)
+----------------------------------
+
+Decisión del usuario (2026-12-01): el cupón de socio es del 15 % y se puede sumar con un cupón
+abierto en el mismo pedido. Los dos son cupones nativos de WooCommerce (Marketing › Cupones).
+
+- Cupón de socio, "socios15": porcentaje, 15. En "Restricción de uso › Correos electrónicos
+  permitidos" va la lista de correos de los socios, separados por coma (acepta comodines como
+  *@dominio.cl). Sin "Uso individual", para que se pueda sumar.
+- Cupones abiertos: porcentaje o monto fijo, sin correos permitidos. Sin "Uso individual" si se
+  quieren sumar con el de socio; marcado, si uno no debe sumarse con nada.
+- Cuando se suman, cada porcentaje se calcula sobre el precio, no uno encima del otro: 15 % + 10 %
+  es 25 % de descuento (WooCommerce › Ajustes › General › "Calcular descuentos de cupones
+  secuencialmente", apagado; "Activa el uso de códigos de cupones", encendido).
+
+Ojo con la lista de correos:
+- WooCommerce revisa el correo al pagar, no al aplicar el cupón: el cupón se ve aplicado en el carro
+  y recién al "Realizar el pedido" se rechaza si el correo no está en la lista.
+- Revisa el correo de facturación del pedido y el de la cuenta con sesión iniciada: basta con que
+  uno de los dos esté en la lista.
+- Un cupón de socio SIN correos permitidos lo puede usar cualquiera. Nunca dejar la lista vacía.
+- Si el correo no está en la lista, WooCommerce decía "Por favor, ingresa una dirección de correo
+  electrónico válida al finalizar la compra para poder utilizar el código de cupón..." (y el correo
+  sí es válido). El tema lo cambia por "Este cupón es solo para socios del club. Usa el correo con
+  que estás inscrito en el club, o escríbenos a tienda@fedal.cl." (filtro gettext_woocommerce, los
+  dos textos: el de aplicar el cupón y el de pagar).
+
+En tienda.fedal.cl (2026-12-01): cupón "socios15" publicado (15 %, sin uso individual), con
+tienda@fedal.cl como único correo permitido hasta que la administración cargue la lista de socios.
+Comprobado con la sesión de admin (su correo es tienda@fedal.cl): el carro rebaja $750 y deja el tubo
+en $4.250. Cupones abiertos todavía no hay: los crea el club cuando los necesite (guía de uso, T421).
+
+En local, datos/semilla-local.php crea "socios15" (con socia@ejemplo.cl) y "prueba10" (abierto, 10 %).
+
+Las pruebas: e2e/tienda-wp-cupones.e2e.ts. El de socio rebaja 15 % con un correo de la lista y llega a
+Webpay con $4.250; con otro correo se rechaza con el aviso de arriba y el total no cambia; el abierto
+sirve con cualquier correo ($4.500), y los dos juntos dan $3.750 (25 %). Cada una llega a Webpay y anula
+ahí. Ojo en las pruebas: el cupón se revisa contra el correo que el pago ya guardó, así que hay que
+escribir el correo y esperar a que se guarde antes de aplicarlo; y vaciar el carro no saca los
+cupones.
