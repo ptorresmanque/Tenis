@@ -35,6 +35,25 @@ para eso, y el proveedor lo tiene denegado. La versión de PHP es una sola para 
 fedal.cl y qa.fedal.cl no ejecutan PHP (son estáticos más la API en Node): el 2026-12-01 no
 había ningún .php en public_html.
 
+PHP de la cuenta: 7.4 → 8.3 el 2026-12-01, con el visto bueno del usuario, en cPanel ›
+Seleccionar Versión PHP › Configuración global de la cuenta › 8.3 › Aplicar. Antes y después,
+fedal.cl (portada, /el-club, /torneos, /api/club, /api/salud) y qa.fedal.cl respondieron 200 con
+los mismos tiempos.
+
+Extensiones de PHP 8.3, en la misma pantalla › Extensiones:
+- Se activaron fileinfo (WordPress revisa el tipo de lo que se sube) y opcache (rendimiento).
+- Ya venían activas: mysqli, mysqlnd, curl, gd, mbstring, intl, exif, dom, xml, zip, openssl.
+- Al activarlas, CloudLinux apagó nd_mysqli por conflicto con mysqli. Queda mysqli, que es la que
+  usa WordPress.
+- Quedan apagadas sodium (WordPress trae su reemplazo, sodium_compat) e imagick (gd basta).
+
+Opciones de PHP 8.3 (sin cambios): memory_limit 2048M, upload_max_filesize 512M,
+post_max_size 1024M, max_execution_time 600, max_input_vars 20000,
+date.timezone America/Santiago.
+
+OJO al probar otra versión de PHP: cada versión guarda sus propias extensiones. Si se cambia de
+versión, hay que revisar esta lista otra vez.
+
 
 2. Subdominio y certificado (T406, 2026-12-01)
 ----------------------------------------------
