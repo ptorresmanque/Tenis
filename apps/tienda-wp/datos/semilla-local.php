@@ -47,6 +47,7 @@ $tubo = wc_get_product( $pelotas->ID );
 $tubo->set_manage_stock( true );
 $tubo->set_stock_quantity( 99 );
 $tubo->set_backorders( 'no' );
+$tubo->set_short_description( 'Producto de prueba: no se vende. Se borra antes de abrir la tienda.' );
 $tubo->save();
 
 // La zapatilla, con una variante por talla y stock propio. La 41 queda sin stock: sirve para
@@ -70,6 +71,7 @@ $zapatilla->set_name( 'Zapatilla de tenis de prueba' );
 $zapatilla->set_status( 'publish' );
 $zapatilla->set_category_ids( array( $categorias['Zapatillas'] ) );
 $zapatilla->set_attributes( array( $talla ) );
+$zapatilla->set_short_description( 'Producto de prueba: no se vende. Se borra antes de abrir la tienda.' );
 $id = $zapatilla->save();
 
 foreach ( $tallas as $valor => $stock ) {

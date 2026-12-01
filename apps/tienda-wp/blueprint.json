@@ -2,7 +2,7 @@
 	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
 	"preferredVersions": {
 		"php": "8.3",
-		"wp": "latest"
+		"wp": "7.1.5"
 	},
 	"features": {
 		"networking": true
@@ -12,8 +12,8 @@
 		{
 			"step": "installPlugin",
 			"pluginData": {
-				"resource": "wordpress.org/plugins",
-				"slug": "woocommerce"
+				"resource": "url",
+				"url": "https://downloads.wordpress.org/plugin/woocommerce.11.3.1.zip"
 			},
 			"options": {
 				"activate": false
@@ -22,8 +22,8 @@
 		{
 			"step": "installPlugin",
 			"pluginData": {
-				"resource": "wordpress.org/plugins",
-				"slug": "transbank-webpay-plus-rest"
+				"resource": "url",
+				"url": "https://downloads.wordpress.org/plugin/transbank-webpay-plus-rest.1.14.0.zip"
 			},
 			"options": {
 				"activate": false
