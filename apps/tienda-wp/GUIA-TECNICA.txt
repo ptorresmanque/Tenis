@@ -94,7 +94,8 @@ WordPress 7.1.5, instalado con Softaculous (cPanel › Softaculous Apps Installe
 Instalar):
 - URL https://tienda.fedal.cl, en la raíz (carpeta vacía, no /wp).
 - Base de datos fedalcl_tienda, con usuario y clave que creó Softaculous. Prefijo de tablas al azar.
-- Administrador: fedal-tienda, correo tienda@fedal.cl. La contraseña la escribió el usuario.
+- Administrador con correo tienda@fedal.cl. El usuario y la contraseña los eligió el usuario (no
+  se anotan aquí: el repo es público).
 - Sin los plugins que Softaculous marca por defecto (Loginizer, CookieAdmin, OneMCP y el conjunto
   AIOS). La seguridad se elige en T417.
 - Actualizaciones automáticas: WordPress solo en versiones menores. Plugins y tema, a mano.
@@ -128,7 +129,7 @@ tienen traducción completa a es_CL, el plugin de Transbank no trae y ya viene e
 horaria America/Santiago, fecha "j \d\e F \d\e Y" y hora "G:i". La traducción es_CL escribe el mes
 con mayúscula ("1 de Diciembre de 2026"); el formato no lo puede corregir.
 
-WooCommerce 11.3.1, desde Plugins › Añadir:
+WooCommerce 11.3.1, desde Plugins › Agregar plugin:
 - Se saltó el asistente guiado y NO se aceptó compartir datos de uso (la casilla venía marcada).
 - País de la tienda Chile, región La Araucanía. Dirección Lircay lt 42, Temuco.
 - Moneda: peso chileno (CLP), 0 decimales, miles con punto, signo a la izquierda ($12.990). Eran
@@ -173,8 +174,8 @@ Quedan para después:
 6. La tienda local en WordPress Playground (T409, 2026-12-01)
 -------------------------------------------------------------
 
-Espiga con resultado positivo: Playground (con Node, sin PHP ni Docker) levanta WooCommerce con el
-plugin de Transbank, y una compra con Webpay de integración se aprueba y vuelve a la tienda local
+Prueba de concepto con resultado positivo: Playground (con Node, sin PHP ni Docker) levanta
+WooCommerce con el plugin de Transbank, y una compra con Webpay de integración se aprueba y vuelve a la tienda local
 (pedido "Procesando" con "Transacción aprobada"). Las pruebas de punta a punta pueden correr en
 local, incluido el pago.
 
@@ -184,14 +185,21 @@ Cómo se levanta:
    apps/tienda-wp/.certs/ no se versiona (apps/tienda-wp/.gitignore).
 2. El servidor, desde la carpeta del repo (o con la configuración "tienda-wp" de
    .claude/launch.json, que hace lo mismo):
-     npx -y @wp-playground/cli@latest server --blueprint=apps/tienda-wp/blueprint.json \
-       --port=9400 --login --mount=$PWD/apps/tienda-wp/.certs:/etc/ssl/certs
+     npx -y @wp-playground/cli@3.1.67 server --blueprint=apps/tienda-wp/blueprint.json \
+       --port=9400 --login --mount=$PWD/apps/tienda-wp/.certs:/etc/ssl/certs \
+       --mount=$PWD/apps/tienda-wp/fedal-tienda:/wordpress/wp-content/themes/fedal-tienda \
+       --mount=$PWD/apps/tienda-wp/datos:/wordpress/wp-content/datos-tienda
+   Los tres montajes hacen falta: el blueprint activa el tema y corre datos/semilla-local.php.
    Tarda unos 2 minutos en estar listo ("Ready! WordPress is running on http://127.0.0.1:9400").
    Cada arranque parte de cero: el blueprint es la fuente de la configuración local.
 3. Las pruebas (e2e/ no se versiona):
      npx playwright test -c e2e/tienda-wp.config.ts
 
 Lo que hace apps/tienda-wp/blueprint.json:
+- Las mismas versiones que tienda.fedal.cl: WordPress 7.1.5, WooCommerce 11.3.1 y Transbank 1.14.0
+  (los plugins por su .zip de downloads.wordpress.org). Al actualizar algo en tienda.fedal.cl, primero
+  se sube aquí la versión y se corren las pruebas: los filtros del tema dependen de textos exactos de
+  WooCommerce y del plugin.
 - Instala WooCommerce y Transbank Webpay SIN activarlos, pone el idioma es_CL y recién después
   los activa. En otro orden, WooCommerce crea sus páginas en inglés (/shop/, /cart/): su
   traducción todavía no está cuando se activa.
@@ -257,7 +265,7 @@ CSS propio (styles.css de theme.json, porque un tema de bloques no carga el styl
 
 Cómo se sube a tienda.fedal.cl: un .zip de la carpeta (T411):
   cd apps/tienda-wp && zip -r fedal-tienda.zip fedal-tienda -x '*.DS_Store'
-y wp-admin › Apariencia › Temas › Añadir nuevo tema › Subir tema.
+y wp-admin › Apariencia › Temas › Agregar tema › Cargar tema.
 
 En local, Playground monta la carpeta en wp-content/themes/fedal-tienda (configuración
 "tienda-wp" de .claude/launch.json) y el blueprint lo activa: un cambio en theme.json se ve al
@@ -295,9 +303,19 @@ Cómo se subió a tienda.fedal.cl (2026-12-01):
    ahora". Lo hace el usuario: el navegador del panel no puede elegir archivos.
    OJO: la dirección directa theme-install.php?upload da "406 Not Acceptable" (ModSecurity del
    hosting). Hay que entrar por theme-install.php y apretar el botón.
-3. Activar "FEDAL Tienda" en Apariencia › Temas.
+3. Activar "Tienda FEDAL Tennis Center" en Apariencia › Temas (hasta la versión 1.0.0 se llamaba
+   "FEDAL Tienda").
 4. Para actualizar el tema más adelante: el mismo .zip por "Cargar tema"; WordPress ofrece
-   reemplazar el instalado.
+   reemplazar el instalado. Antes de armar el .zip se sube "Version" en style.css (1.1.0 desde la
+   revisión del checkpoint B), para saber cuál está en el servidor (Apariencia › Temas).
+
+Ojo con el tema:
+- La cabecera y la página de "Próximamente" llevan rutas escritas a mano: el logo en
+  /wp-content/themes/fedal-tienda/assets/ y las categorías en /categoria-producto/<slug>/. Si cambia
+  la carpeta del tema o la base de los enlaces de categoría (Ajustes › Enlaces permanentes), hay
+  que cambiarlas.
+- Parte de la tienda vive en el tema (functions.php): los textos corregidos, el aviso de Starken,
+  los avisos de Webpay y la tabla de tallas. Si se activa o se previsualiza otro tema, se pierden.
 
 Ajustes hechos en tienda.fedal.cl:
 - Ajustes › Lectura: la página de inicio es una página estática, "Tienda".
@@ -337,6 +355,8 @@ La tabla de tallas: una pestaña "Tabla de tallas" en la ficha, solo en la categ
 largo del pie en cm. Coincide con las de Wilson y New Balance Chile. Al cargar productos de otras
 marcas, ojo: Asics se separa en las tallas altas, Head y Joma llaman "Nacional" a otra escala, y
 Babolat y Adidas venden por talla US. Hay que pasarlas a CL con la tabla de la marca.
+Ojo: la pestaña sale si el producto está en la categoría Zapatillas misma. Si algún día se crean
+subcategorías (Zapatillas › Mujer), hay que marcar también Zapatillas.
 
 Venta por encargo: apagada (usuario, 2026-12-01). En cada variante, "¿Permitir reservas?" en
 "No permitir". Una talla sin stock se ve en la lista, sale "Agotado" y el botón queda
@@ -391,8 +411,10 @@ Lo que pone el tema (functions.php):
 - El pago por bloques escribe "Gratis" en todo envío de $0. Con el despacho por pagar, eso dice
   lo contrario de lo que pasa, así que dice "$0". Es una traducción de su JavaScript
   ("Free" y "free", dominio woocommerce), cambiada con wp.hooks en i18n.gettext_woocommerce.
-- Ojo: el filtro del aviso toma TODAS las tarifas de precio fijo. Si algún día se agrega otra,
-  hay que distinguirlas.
+- El aviso solo va en las tarifas de precio fijo de $0: si algún día se agrega una con costo
+  (por ejemplo, despacho en Temuco), esa no dice que se paga al recibir.
+- WooCommerce guarda las tarifas calculadas en la sesión del comprador. Si se cambia el texto del
+  aviso, los carros abiertos siguen con el anterior hasta que se guardan los ajustes de Envío.
 
 Lo que hace el pago con cada forma:
 - Con "Enviar": pide la dirección de envío y muestra "Despacho Starken por pagar — $0 — El envío
@@ -437,16 +459,20 @@ Lo que ve el comprador al volver de Webpay:
 - Aprobada: "Pedido recibido", "Gracias. Tu pedido ha sido recibido." y "Transacción aprobada" con
   el detalle del pago (orden de compra, código de autorización, últimos 4 dígitos). El pedido queda
   "Procesando" y el stock baja.
-- Rechazada (el banco la rechaza): vuelve al pago con el carro intacto y el aviso "Tu transacción no
-  pudo ser autorizada. Ningún cobro fue realizado." El pedido queda "Fallido" y el stock no baja.
+- Rechazada (el banco la rechaza): vuelve al pago con el carrito intacto y el aviso "No se autorizó
+  el pago y no se hizo ningún cobro. Puedes intentarlo de nuevo o pagar con otra tarjeta." El pedido
+  queda "Fallido" y el stock no baja.
 - Anulada ("Anular compra y volver" en Webpay): vuelve al pago con "Anulaste el pago en Webpay. No se
   hizo ningún cobro: puedes intentarlo de nuevo." El pedido queda "Pendiente de pago".
 
-Los textos de anulación los escribe el JavaScript del plugin, fijos y sin traducción, de usted y con
-"orden" ("Orden cancelada por el usuario. Por favor, reintente el pago."). El tema los cambia por unos
-en tuteo después de que el plugin pone los suyos (functions.php, script en línea sobre
-tbk-front-notice-handler, códigos 9 a 12 de transbank_status). Si una versión nueva del plugin cambia
-esos textos o el nombre del script, hay que revisar ese bloque.
+Estos avisos los escribe el JavaScript del plugin, fijos y sin traducción: de usted, con "orden" o en
+pasiva ("Orden cancelada por el usuario. Por favor, reintente el pago.", "Tu transacción no pudo ser
+autorizada. Ningún cobro fue realizado."). El tema los cambia por unos en tuteo después de que el
+plugin pone los suyos (functions.php, script en línea sobre tbk-front-notice-handler, códigos 8 a 12
+de transbank_status). El 12 sale de cualquier error al volver, incluso después de que Transbank
+confirmó el pago, así que pide escribir antes de reintentar. Si una versión nueva del plugin cambia
+sus textos, el tema no encuentra el aviso del plugin y lo deja como está (mejor uno que dos); si
+cambia el nombre del script, el bloque no corre. En los dos casos hay que revisar ese bloque.
 
 Ojo con los pedidos pendientes: un pedido "Pendiente de pago" (por ejemplo, una anulada) aparta su
 stock por 60 minutos (WooCommerce › Ajustes › Productos › Inventario › "Mantener en inventario"), y
@@ -455,7 +481,7 @@ talla sin vender por una hora. Se puede bajar ese tiempo; queda como decisión d
 
 WooCommerce 11.3 a veces corta el pago, al volver de Webpay, porque otra petición cambió la sesión
 al mismo tiempo ("Error al finalizar compra" con un botón "Reintentar"). El texto venía en inglés
-("Your cart changed during checkout...") y el tema lo traduce: "Tu carro cambió mientras pagabas.
+("Your cart changed during checkout...") y el tema lo traduce: "Tu carrito cambió mientras pagabas.
 Revísalo e inténtalo de nuevo."
 
 La fecha del pedido sale "1 de Diciembre de 2026": es el formato de WordPress en español de Chile
@@ -513,16 +539,23 @@ abierto en el mismo pedido. Los dos son cupones nativos de WooCommerce (Marketin
   secuencialmente", apagado; "Activa el uso de códigos de cupones", encendido).
 
 Ojo con la lista de correos:
-- WooCommerce revisa el correo al pagar, no al aplicar el cupón: el cupón se ve aplicado en el carro
-  y recién al "Realizar el pedido" se rechaza si el correo no está en la lista.
+- WooCommerce revisa el correo que el pago ya tiene guardado: si el comprador escribió su correo
+  antes, el cupón se rechaza al aplicarlo; si lo escribe después, se rechaza al "Realizar el pedido"
+  y se saca del carrito.
 - Revisa el correo de facturación del pedido y el de la cuenta con sesión iniciada: basta con que
   uno de los dos esté en la lista.
 - Un cupón de socio SIN correos permitidos lo puede usar cualquiera. Nunca dejar la lista vacía.
 - Si el correo no está en la lista, WooCommerce decía "Por favor, ingresa una dirección de correo
   electrónico válida al finalizar la compra para poder utilizar el código de cupón..." (y el correo
-  sí es válido). El tema lo cambia por "Este cupón es solo para socios del club. Usa el correo con
-  que estás inscrito en el club, o escríbenos a tienda@fedal.cl." (filtro gettext_woocommerce, los
-  dos textos: el de aplicar el cupón y el de pagar).
+  sí es válido). El tema lo cambia por "Este cupón no está habilitado para tu correo. Si eres socio
+  del club y no te funciona, escríbenos a tienda@fedal.cl." (filtro gettext_woocommerce, los dos
+  textos: el de aplicar el cupón y el de pagar). Vale para cualquier cupón con lista de correos, así
+  que no dice qué correo sirve.
+- Riesgo (revisión del checkpoint B, 2026-12-01): el correo de facturación lo escribe el comprador y
+  nadie lo verifica. Quien conozca el correo de un socio puede escribirlo y llevarse el 15 %; el
+  código socios15 es público (está en este repo). La otra forma es exigir sesión y mirar solo el
+  correo de la cuenta, verificado con "enviar enlace para establecer la contraseña". Queda como
+  decisión del usuario.
 
 En tienda.fedal.cl (2026-12-01): cupón "socios15" publicado (15 %, sin uso individual), con
 tienda@fedal.cl como único correo permitido hasta que la administración cargue la lista de socios.
