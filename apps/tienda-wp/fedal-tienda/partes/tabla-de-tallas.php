@@ -14,6 +14,8 @@
  * @package fedal-tienda
  */
 
+defined( 'ABSPATH' ) || exit;
+
 $tablas = array(
 	'Hombre' => array(
 		array( '36', '4', '22,5' ),
@@ -66,7 +68,7 @@ $tablas = array(
 );
 ?>
 <h2>Tabla de tallas</h2>
-<p>Las zapatillas están en talla chilena (CL). La tabla es referencial y puede variar medio número según la marca y el modelo: si tienes dudas, mide el largo de tu pie en centímetros o escríbenos a <a href="mailto:tienda@fedal.cl">tienda@fedal.cl</a>.</p>
+<p>Las zapatillas están en talla chilena (CL). La tabla es referencial: según la marca y el modelo, la talla puede variar medio número. Si tienes dudas, mide el largo de tu pie en centímetros y búscalo en la tabla, o escríbenos a <a href="mailto:tienda@fedal.cl">tienda@fedal.cl</a>.</p>
 <?php foreach ( $tablas as $publico => $filas ) : ?>
 <table class="fedal-tabla-de-tallas">
 	<caption><?php echo esc_html( $publico ); ?></caption>

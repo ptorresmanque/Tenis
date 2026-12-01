@@ -1,9 +1,11 @@
 <?php
 /**
- * FEDAL Tienda: lo que theme.json y las plantillas no alcanzan.
+ * Tienda FEDAL Tennis Center: lo que theme.json y las plantillas no alcanzan.
  *
  * @package fedal-tienda
  */
+
+defined( 'ABSPATH' ) || exit;
 
 /*
  * La ficha de producto de WooCommerce trae "Category: " y "Tags: " escritos en inglés en su
@@ -31,9 +33,9 @@ add_filter(
 
 /*
  * Las zapatillas se cargan en talla chilena (CL) y la ficha trae la tabla de equivalencias con
- * US y el largo del pie en centímetros (usuario, 2026-12-01). Va como una pestaña más de la ficha, solo en la
- * categoría Zapatillas. La tabla vive en el tema (partes/tabla-de-tallas.php) y no en cada
- * producto, para que sea una sola y no se desordene al cargar productos.
+ * US y el largo del pie en centímetros (usuario, 2026-12-01). Va como una pestaña más de la
+ * ficha, solo en la categoría Zapatillas. La tabla vive en el tema (partes/tabla-de-tallas.php)
+ * y no en cada producto, para que sea una sola y no se desordene al cargar productos.
  */
 add_filter(
 	'woocommerce_product_tabs',
@@ -67,13 +69,18 @@ add_filter(
 /*
  * El despacho Starken cuesta $0 en la tienda porque el envío se le paga a Starken al recibir
  * (SPEC-tienda.md, D4). El aviso va como plazo de entrega de la tarifa: el pago por bloques
- * muestra eso al lado de una tarifa de $0, y la descripción no. Es la única tarifa fija de la tienda.
+ * muestra eso al lado de una tarifa de $0, y la descripción no. Solo en las tarifas fijas de $0,
+ * para que una tarifa con costo no diga que se paga al recibir. Sin tipo en $tarifas: otro plugin
+ * de envíos puede devolver false, y WooCommerce lo tolera.
  */
 add_filter(
 	'woocommerce_package_rates',
-	static function ( array $tarifas ): array {
+	static function ( $tarifas ) {
+		if ( ! is_array( $tarifas ) ) {
+			return $tarifas;
+		}
 		foreach ( $tarifas as $tarifa ) {
-			if ( 'flat_rate' === $tarifa->get_method_id() ) {
+			if ( 'flat_rate' === $tarifa->get_method_id() && 0.0 === (float) $tarifa->get_cost() ) {
 				$tarifa->set_delivery_time( 'El envío lo pagas al recibir, directo a Starken.' );
 			}
 		}
@@ -91,16 +98,19 @@ add_action(
 	static function (): void {
 		wp_add_inline_script(
 			'wp-hooks',
-			'wp.hooks.addFilter( "i18n.gettext_woocommerce", "fedal-tienda/sin-gratis", ( traduccion, texto ) => ( "free" === texto.toLowerCase() ? "$0" : traduccion ) );'
+			'wp.hooks.addFilter( "i18n.gettext_woocommerce", "fedal-tienda/sin-gratis", ( traduccion, texto ) => ( "Free" === texto || "free" === texto ? "$0" : traduccion ) );'
 		);
 	}
 );
 
 /*
  * Al volver de Webpay sin pagar, el plugin de Transbank deja ?transbank_status=N en la dirección y su
- * JavaScript escribe el aviso con textos fijos, sin traducción. Los de anulación hablan de "orden" y
- * de usted ("reintente el pago", "contacte al comercio"); aquí se cambian por unos en tuteo, después
- * de que el plugin pone el suyo. El de rechazo (8) ya está bien y no se toca.
+ * JavaScript escribe el aviso con textos fijos, sin traducción: hablan de "orden", de usted
+ * ("reintente el pago", "contacte al comercio") o en pasiva. Aquí se cambian por unos en tuteo,
+ * después de que el plugin pone el suyo (el plugin se encola con prioridad 10 y solo en el pago).
+ * Si el plugin cambia sus textos y no se encuentra el suyo, se deja el del plugin: mejor un aviso
+ * que dos. El 12 sale de cualquier excepción al volver, incluso después de que Transbank confirmó
+ * el pago, así que no invita a reintentar sin revisar antes.
  */
 add_action(
 	'wp_enqueue_scripts',
@@ -113,20 +123,24 @@ add_action(
 			<<<'JS'
 ( () => {
 	const textos = {
+		8: 'No se autorizó el pago y no se hizo ningún cobro. Puedes intentarlo de nuevo o pagar con otra tarjeta.',
 		9: 'Anulaste el pago en Webpay. No se hizo ningún cobro: puedes intentarlo de nuevo.',
-		10: 'El pago se anuló porque el formulario de Webpay estuvo mucho rato sin uso. Puedes intentarlo de nuevo.',
-		11: 'El pago se anuló por un error en el formulario de Webpay. Puedes intentarlo de nuevo.',
-		12: 'No pudimos procesar el pago. Si vuelve a pasar, escríbenos a tienda@fedal.cl.',
+		10: 'El pago se anuló porque pasó mucho rato sin completarlo en Webpay. No se hizo ningún cobro: puedes intentarlo de nuevo.',
+		11: 'El pago se anuló por un error en Webpay. Puedes intentarlo de nuevo.',
+		12: 'No pudimos confirmar el pago. Antes de intentarlo de nuevo, escríbenos a tienda@fedal.cl para revisar si se hizo algún cobro.',
 	};
-	const texto = textos[ new URLSearchParams( location.search ).get( 'transbank_status' ) ];
-	if ( ! texto ) {
+	const estado = new URLSearchParams( location.search ).get( 'transbank_status' );
+	if ( ! window.wc?.blocksCheckout || ! Object.hasOwn( textos, estado ) ) {
 		return;
 	}
 	const avisos = wp.data.dispatch( 'core/notices' );
-	wp.data.select( 'core/notices' ).getNotices( 'wc/checkout' )
-		.filter( ( aviso ) => /reintente el pago|contacte al comercio/.test( aviso.content ) )
-		.forEach( ( aviso ) => avisos.removeNotice( aviso.id, 'wc/checkout' ) );
-	avisos.createErrorNotice( texto, { context: 'wc/checkout' } );
+	const delPlugin = wp.data.select( 'core/notices' ).getNotices( 'wc/checkout' )
+		.filter( ( aviso ) => /no pudo ser autorizada|reintente el pago|contacte al comercio/.test( aviso.content ) );
+	if ( ! delPlugin.length ) {
+		return;
+	}
+	delPlugin.forEach( ( aviso ) => avisos.removeNotice( aviso.id, 'wc/checkout' ) );
+	avisos.createErrorNotice( textos[ estado ], { context: 'wc/checkout' } );
 } )();
 JS
 		);
@@ -137,21 +151,23 @@ JS
 /*
  * Textos de WooCommerce que la traducción es_CL deja en inglés o traduce mal (T414 y T415):
  * - WooCommerce 11.3 corta el pago cuando otra petición cambió la sesión al mismo tiempo, y lo dice
- *   en inglés. Se vio al volver de un pago rechazado en Webpay.
+ *   en inglés. Se vio al volver de un pago rechazado en Webpay. "Carrito", como el resto de es_CL.
  * - La línea del retiro en el pedido, en "Pedido recibido" y en los correos: es_CL dice "Colección
  *   de FEDAL Tennis Center:" (de "Collection from").
  * - Cuando el correo no está en la lista de un cupón (el de socios, T415), WooCommerce pide "ingresa
  *   una dirección de correo electrónico válida", y el correo sí es válido. Son dos textos, uno al
- *   aplicar el cupón y otro al pagar; los dos llevan el código con %s, que el nuestro no usa.
+ *   aplicar el cupón y otro al pagar; los dos llevan el código con %s, que el nuestro no usa. El
+ *   aviso no dice qué correo sirve: vale para cualquier cupón con lista de correos.
+ * El arreglo es static porque el filtro corre con cada texto de WooCommerce de cada página.
  */
 add_filter(
 	'gettext_woocommerce',
-	static function ( string $traduccion, string $texto ): string {
-		$en_chileno = array(
-			'Your cart changed during checkout. Please review it and try again.' => 'Tu carro cambió mientras pagabas. Revísalo e inténtalo de nuevo.',
+	static function ( $traduccion, $texto ) {
+		static $en_chileno = array(
+			'Your cart changed during checkout. Please review it and try again.' => 'Tu carrito cambió mientras pagabas. Revísalo e inténtalo de nuevo.',
 			'Collection from <strong>%s</strong>:' => 'Retiro en <strong>%s</strong>:',
-			'Please enter a valid email at checkout to use coupon code "%s".' => 'Este cupón es solo para socios del club. Usa el correo con que estás inscrito en el club, o escríbenos a tienda@fedal.cl.',
-			'Please enter a valid email to use coupon code "%s".' => 'Este cupón es solo para socios del club. Usa el correo con que estás inscrito en el club, o escríbenos a tienda@fedal.cl.',
+			'Please enter a valid email at checkout to use coupon code "%s".' => 'Este cupón no está habilitado para tu correo. Si eres socio del club y no te funciona, escríbenos a tienda@fedal.cl.',
+			'Please enter a valid email to use coupon code "%s".' => 'Este cupón no está habilitado para tu correo. Si eres socio del club y no te funciona, escríbenos a tienda@fedal.cl.',
 		);
 		return $en_chileno[ $texto ] ?? $traduccion;
 	},
