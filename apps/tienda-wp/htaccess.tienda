@@ -27,3 +27,7 @@ RewriteRule ^ - [F]
 RewriteCond %{HTTPS} !=on
 RewriteCond %{REQUEST_URI} !^/\.well-known/
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Lo que sigue lo escribió Softaculous al instalar WordPress (2026-12-01), y se deja tal cual.
+# (No se copia en el repo: compresión con mod_deflate, caché con mod_expires, bloqueo de
+# wp-config.php y de .ht*, ErrorDocument 403 / y el bloque de WordPress. Ver GUIA-TECNICA.txt.)

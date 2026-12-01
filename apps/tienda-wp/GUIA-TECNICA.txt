@@ -85,3 +85,61 @@ Comprobado con curl el 2026-12-01:
   https://tienda.fedal.cl/cgi-bin      301 a /cgi-bin/ (DirectorySlash On funciona)
   https://fedal.cl/tienda.fedal.cl/    403
   fedal.cl, /el-club, /api/club, www.fedal.cl y qa.fedal.cl: igual que antes
+
+
+4. WordPress y WooCommerce (T407, 2026-12-01)
+---------------------------------------------
+
+WordPress 7.1.5, instalado con Softaculous (cPanel › Softaculous Apps Installer › WordPress ›
+Instalar):
+- URL https://tienda.fedal.cl, en la raíz (carpeta vacía, no /wp).
+- Base de datos fedalcl_tienda, con usuario y clave que creó Softaculous. Prefijo de tablas al azar.
+- Administrador: fedal-tienda, correo tienda@fedal.cl. La contraseña la escribió el usuario.
+- Sin los plugins que Softaculous marca por defecto (Loginizer, CookieAdmin, OneMCP y el conjunto
+  AIOS). La seguridad se elige en T417.
+- Actualizaciones automáticas: WordPress solo en versiones menores. Plugins y tema, a mano.
+- Sin enviar por correo los datos de la instalación.
+- Softaculous se niega a instalar si en la carpeta ya hay un .htaccess. Se marcó "sobrescribir",
+  y después se volvieron a poner las reglas de htaccess.tienda al comienzo (sección 3).
+
+Lo que Softaculous dejó en el .htaccess, después de nuestras reglas: compresión con mod_deflate,
+caché con mod_expires (ExpiresDefault de 30 días), bloqueo de wp-config.php y de .ht*,
+ErrorDocument 403 / y el bloque de WordPress. El ExpiresDefault no pesa, porque la configuración
+global del servidor gana: las páginas salen con max-age=0 y los estáticos de WordPress con 7 días
+(medido con curl el 2026-12-01).
+
+Lo que trae wp-config.php al final, DESPUÉS de require wp-settings.php (no lo puso nadie de este
+proyecto; probablemente el hosting o Softaculous):
+
+  define('DISALLOW_FILE_EDIT', true);     apaga los editores de temas y plugins de wp-admin
+                                          (comprobado: plugin-editor.php da 403)
+  define('DISABLE_WP_CRON', true);        NO tiene efecto, porque va después de wp-settings.php y
+                                          el cron ya corrió. Ojo: si alguien la sube antes de
+                                          wp-settings.php, el cron de WordPress se apaga, y con él
+                                          las tareas programadas de WooCommerce (por ejemplo,
+                                          cancelar pedidos impagos). Hoy no hay cron del servidor
+                                          que lo reemplace.
+  define (WP_POST_REVISIONS, false);      mal escrita (sin comillas): no apaga nada.
+
+wp-config.php no se toca: guarda la clave de la base de datos.
+
+Ajustes › Generales: idioma Español de Chile (es_CL; WordPress, WooCommerce y Twenty Twenty-Five
+tienen traducción completa a es_CL, el plugin de Transbank no trae y ya viene en español), zona
+horaria America/Santiago, fecha "j \d\e F \d\e Y" y hora "G:i". La traducción es_CL escribe el mes
+con mayúscula ("1 de Diciembre de 2026"); el formato no lo puede corregir.
+
+WooCommerce 11.3.1, desde Plugins › Añadir:
+- Se saltó el asistente guiado y NO se aceptó compartir datos de uso (la casilla venía marcada).
+- País de la tienda Chile, región La Araucanía. Dirección Lircay lt 42, Temuco.
+- Moneda: peso chileno (CLP), 0 decimales, miles con punto, signo a la izquierda ($12.990). Eran
+  los valores por defecto para Chile.
+- Visibilidad del sitio: "Próximamente" para TODO el sitio (no solo las páginas de la tienda). Así
+  arrancan las tiendas nuevas. El enlace privado para compartir está apagado.
+- WooCommerce creó /tienda/, /carrito/, /finalizar-compra/ y /mi-cuenta/.
+
+Quedan para después:
+- T411: el contenido de ejemplo de WordPress (Sample Page, Hello world) y los enlaces de relleno
+  del pie y de la página de "Próximamente" (LinkedIn, Instagram y Facebook apuntan a las portadas
+  genéricas de esas redes).
+- T417: los plugins de ejemplo Akismet y Hello Dolly (inactivos), y display_errors, que está
+  encendido en PHP: un aviso de PHP se ve en pantalla.
