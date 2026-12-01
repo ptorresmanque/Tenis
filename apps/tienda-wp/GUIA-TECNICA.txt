@@ -397,8 +397,10 @@ Dos formas, las dos nativas de WooCommerce y de $0 en la tienda (D4):
   etiquetas.
 - Retiro en el club. WooCommerce › Ajustes › Envío › Retiro en local (el del pago por bloques):
   activado, título "Retiro en el club", sin precio, y una ubicación "FEDAL Tennis Center",
-  Lircay lt 42, Temuco, La Araucanía, Chile, con el detalle "Horario de retiro: de 9:00 a
-  22:00." (horario confirmado por el usuario el 2026-12-01).
+  Lircay lt 42, Temuco, La Araucanía, Chile, con el detalle "Horario de retiro: lunes a viernes
+  de 9:00 a 22:00; sábado y domingo de 9:00 a 20:00." (el del club; el usuario lo confirmó el
+  2026-12-01, primero de 9:00 a 22:00 y después por días, al ver en la revisión que fedal.cl cierra
+  a las 20:00 el fin de semana).
 
 WooCommerce › Ajustes › General: vende solo a Chile ("Vender a países específicos": Chile) y
 despacha a todos los países donde vende. Así no aparece la lista de todos los países y nadie

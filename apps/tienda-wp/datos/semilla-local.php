@@ -124,7 +124,7 @@ update_option(
 				'postcode'  => '',
 				'country'   => 'CL',
 			),
-			'details' => 'Horario de retiro: de 9:00 a 22:00.',
+			'details' => 'Horario de retiro: lunes a viernes de 9:00 a 22:00; sábado y domingo de 9:00 a 20:00.',
 			'enabled' => true,
 		),
 	)
