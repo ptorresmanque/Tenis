@@ -1,0 +1,29 @@
+# tienda.fedal.cl (WordPress + WooCommerce). Va en public_html/tienda.fedal.cl/.htaccess, y se
+# copia a mano por el administrador de archivos de cPanel: nada lo despliega solo.
+#
+# WordPress escribe su propio bloque entre "# BEGIN WordPress" y "# END WordPress". Estas reglas
+# van antes y fuera de esos marcadores, para que WordPress no las pise.
+#
+# El servidor no deja document roots fuera de public_html, así que esta carpeta hereda el
+# .htaccess de fedal.cl (deploy/htaccess.prod). Aquí se corrige lo que no le sirve a WordPress.
+
+Options -Indexes
+
+# fedal.cl apaga DirectorySlash para sus páginas prerenderizadas. WordPress lo necesita: sin él,
+# /wp-admin sin la barra final da 403 en vez de llevar al panel.
+DirectorySlash On
+
+# Propio y no heredado: así las reglas de reescritura de fedal.cl no entran aquí.
+RewriteEngine On
+
+# Solo con su nombre: sin esto, la tienda también respondería en fedal.cl/tienda.fedal.cl/. Se
+# exime /.well-known/, que AutoSSL valida con cada nombre del certificado.
+RewriteCond %{HTTP_HOST} !^tienda\.fedal\.cl(:[0-9]+)?$ [NC]
+RewriteCond %{REQUEST_URI} !^/\.well-known/
+RewriteRule ^ - [F]
+
+# Todo a HTTPS: este servidor no ofrece "Forzar redirección HTTPS" en cPanel. Se exime
+# /.well-known/, que AutoSSL puede validar por HTTP.
+RewriteCond %{HTTPS} !=on
+RewriteCond %{REQUEST_URI} !^/\.well-known/
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]

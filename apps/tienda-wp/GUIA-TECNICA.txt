@@ -1,0 +1,68 @@
+GUÍA TÉCNICA DE LA TIENDA (tienda.fedal.cl)
+==========================================
+
+Qué se instaló y se configuró en cPanel y en wp-admin, para poder rehacer la tienda si hace
+falta (SPEC-tienda.md, D12). Cada tarea del plan (T406–T422) agrega lo suyo. Va en .txt y no en
+.md porque el .gitignore del repo deja fuera todo *.md.
+
+Ninguna contraseña ni llave va aquí: el repo es público.
+
+
+1. Hosting (T406, 2026-12-01)
+-----------------------------
+
+Servidor: pyme117.pymedns.net, cPanel 134 (Jupiter), CloudLinux con CageFS, Apache, MariaDB.
+Cuenta fedalcl, la misma de fedal.cl y qa.fedal.cl.
+
+Lo medido el 2026-12-01, antes de instalar nada:
+
+  Uso de archivos (inodos)   113.432 de 400.000 (28 %)
+  Disco                      3 GB, sin límite
+  Memoria física             161 MB de 3 GB
+  Procesos de entrada        límite 10
+  Subdominios                1 de 5 (2 de 5 con la tienda)
+  Bases de datos             2, sin límite
+  PHP de la cuenta           7.4; el selector ofrece hasta 8.4
+
+Requisitos vigentes al 2026-12-01 (API de wordpress.org):
+
+  WordPress 7.1.5            PHP 7.4 o más
+  WooCommerce 11.3.1         WordPress 7.0 y PHP 7.4 o más
+  Transbank Webpay 1.14.0    PHP 8.2 o más (manda este)
+
+PHP por dominio: NO se puede. El selector de PHP de CloudLinux necesita "Aislamiento de sitios"
+para eso, y el proveedor lo tiene denegado. La versión de PHP es una sola para toda la cuenta.
+fedal.cl y qa.fedal.cl no ejecutan PHP (son estáticos más la API en Node): el 2026-12-01 no
+había ningún .php en public_html.
+
+
+2. Subdominio y certificado (T406, 2026-12-01)
+----------------------------------------------
+
+- Creado en cPanel › Dominios › Create A New Domain: tienda.fedal.cl, SIN compartir la carpeta
+  de fedal.cl. Carpeta: /home/fedalcl/public_html/tienda.fedal.cl. El servidor no deja
+  carpetas fuera de public_html.
+- El DNS lo agregó cPanel solo: tienda.fedal.cl y www.tienda.fedal.cl apuntan a 186.64.116.75.
+- Certificado: lo cubre el comodín *.fedal.cl de Let's Encrypt que ya tenía la cuenta
+  (vigente hasta el 2027-01-04, lo renueva el hosting). No cubre www.tienda.fedal.cl, que no se
+  usa.
+
+
+3. .htaccess de la tienda (T406, 2026-12-01)
+--------------------------------------------
+
+La carpeta está dentro de public_html, así que hereda el .htaccess de fedal.cl
+(deploy/htaccess.prod). Sin uno propio, la tienda daba 500: la reescritura de fedal.cl busca
+un index.csr.html que aquí no existe.
+
+El .htaccess propio es apps/tienda-wp/htaccess.tienda. Se copió a mano en
+public_html/tienda.fedal.cl/.htaccess con el administrador de archivos (Editar › "Switch to
+legacy editor", que no completa paréntesis ni comillas solo). WordPress agregará su bloque
+entre "# BEGIN WordPress" y "# END WordPress", después de estas reglas.
+
+Comprobado con curl el 2026-12-01:
+
+  http://tienda.fedal.cl/              301 a https://tienda.fedal.cl/
+  https://tienda.fedal.cl/cgi-bin      301 a /cgi-bin/ (DirectorySlash On funciona)
+  https://fedal.cl/tienda.fedal.cl/    403
+  fedal.cl, /el-club, /api/club, www.fedal.cl y qa.fedal.cl: igual que antes
