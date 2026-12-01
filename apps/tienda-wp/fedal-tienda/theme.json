@@ -10,9 +10,9 @@
 				{ "slug": "accent-2", "name": "Verde suave", "color": "#D1FAE5" },
 				{ "slug": "accent-3", "name": "Azul FEDAL", "color": "#0B4F9E" },
 				{ "slug": "accent-4", "name": "Texto secundario", "color": "#475569" },
-				{ "slug": "accent-5", "name": "Fondo", "color": "#F4F8FD" },
+				{ "slug": "accent-5", "name": "Fondo suave", "color": "#F4F8FD" },
 				{ "slug": "accent-6", "name": "Borde", "color": "#DCE7F5" },
-				{ "slug": "azul-hover", "name": "Azul al pasar", "color": "#1565C0" }
+				{ "slug": "azul-hover", "name": "Azul al pasar el cursor", "color": "#1565C0" }
 			]
 		},
 		"typography": {
