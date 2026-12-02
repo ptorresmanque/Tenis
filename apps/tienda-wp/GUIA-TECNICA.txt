@@ -337,9 +337,9 @@ Comprobado el 2026-12-01: un visitante ve la página propia de "Próximamente" (
 redes de relleno, Barlow desde el propio dominio); el admin ve cabecera, portada de la tienda y
 pie. fedal.cl y qa.fedal.cl, igual.
 
-Pendiente para T417 (privacidad): el ícono de cuenta muestra el avatar de Gravatar, que le pasa
-la IP de quien tiene sesión a un servicio externo. Se apaga en Ajustes › Comentarios ›
-Avatares.
+Hecho en T417 (privacidad): el ícono de cuenta mostraba el avatar de Gravatar, que le pasaba
+la IP de quien tiene sesión a un servicio externo. Se apagó en Ajustes › Comentarios ›
+Avatares (sección 14).
 
 Las pruebas: e2e/tienda-wp-cabecera-pie.e2e.ts (logo y su enlace, menú sin páginas de ejemplo,
 la portada es la tienda, el pie, "Categoría:" en la ficha). Corren contra la tienda local, que con
@@ -597,3 +597,76 @@ usuario). Venía encendida y cargaba el script sourcebuster, que pone cookies sb
 campaña y las páginas vistas de cada comprador. La política de privacidad de la tienda dice que no
 hay cookies de analítica, como fedal.cl. El blueprint la deja apagada también en local, y la prueba
 "la tienda no pone cookies de seguimiento" (e2e/tienda-wp-tema.e2e.ts) lo vigila.
+
+
+14. Respaldo y seguridad básica (T417, 2026-12-01 y 2026-12-02)
+----------------------------------------------------------------
+
+Respaldos:
+- El hosting respalda la cuenta completa una vez a la semana (cPanel › Copias de seguridad). Para
+  una tienda que vende todos los días no alcanza.
+- Diario, con Softaculous: cPanel › Softaculous › WordPress › la instalación de tienda.fedal.cl ›
+  Editar detalles. "Copias de seguridad automatizadas": Una vez al día; "Rotación": 2; "Ubicación":
+  Predeterminado (~/softaculous_backups, en la misma cuenta). Sin Backuply. Respalda los archivos y
+  la base; cada respaldo pesa unos 54 MB.
+- Softaculous guarda como máximo 3 respaldos en la cuenta y borra los locales a los 30 días. Con
+  la rotación de 2 queda lugar para uno hecho a mano: antes de hacer otro, borrar el anterior.
+- Quedan en el mismo servidor: sirven si se rompe la tienda (una actualización, un plugin, un
+  error), no si se pierde el servidor. Para eso está el semanal del hosting.
+
+Restauración de prueba (2026-12-02): un respaldo a mano (Softaculous › Respaldar), y Softaculous ›
+Respaldos › Restaurar, con directorio y base, sin "Eliminar archivos existentes". Antes y después:
+la portada, /carrito/, /tienda/ y los sitemaps iguales, los tres plugins activos, el .htaccess con
+sus reglas y la sesión del panel abierta. OJO: restaurar pisa todo lo que cambió después del
+respaldo, pedidos incluidos. Con la tienda abierta, revisar antes los pedidos del día.
+
+El panel:
+- Un solo usuario, administrador, y no se llama admin (su nombre no va aquí: el repo es público).
+- DISALLOW_FILE_EDIT sigue (sección 4): theme-editor.php y plugin-editor.php dan 403.
+- Lo que mostraba el nombre con que se entra al panel, y qué lo tapa:
+    /wp-json/wp/v2/users                     el tema, desde 1.2.0 (rest_endpoints)
+    el sitemap de usuarios                   el tema, desde 1.2.0 (wp_sitemaps_add_provider)
+    author_name y author_url de oEmbed       el tema, desde 1.2.0 (oembed_response_data)
+    ?author=1 y /author/<nombre>/            el .htaccess (403)
+  Esto solo ayuda. Lo que protege de verdad es una clave larga, y lo que sigue.
+
+Intentos de inicio de sesión:
+- Loginizer 2.1.4 (gratis), de wp-admin › Plugins › Agregar plugin. Con sus valores por defecto:
+  3 intentos y 15 minutos de bloqueo; después de 5 bloqueos, 24 horas; la cuenta de intentos se
+  reinicia a las 24 horas. Cubre wp-login.php y xmlrpc.php. El aviso dice "Has superado al máximo
+  de intentos de acceso. Vuelve a intentarlo después de 15 minuto(s)" (así viene en es_CL).
+- Lo que ya pone el hosting: cPGuard manda a un reCAPTCHA los POST a wp-login.php que no vienen de
+  un navegador (curl recibe un 307 a recaptcha.cloud), y xmlrpc.php responde 301 a 127.0.0.1.
+- En local, el blueprint instala y activa Loginizer.
+
+Privacidad:
+- Ajustes › Comentarios › "Mostrar avatares": APAGADO. Gravatar recibía la IP de quien tiene
+  sesión (sección 8). El blueprint también lo apaga (show_avatars).
+- Borrados Akismet y Hello Dolly, que vienen con WordPress. Quedan WooCommerce, Transbank Webpay y
+  Loginizer.
+
+PHP: cPanel › Seleccionar Versión PHP › Opciones › display_errors: APAGADO (venía encendido: un
+error de PHP mostraba al visitante rutas del servidor). Es de la cuenta, y los tres dominios usan
+la configuración de la cuenta. log_errors también está apagado: para investigar un error, se
+enciende un rato.
+
+.htaccess (sección 3), nuevo en el servidor el 2026-12-02: la redirección a HTTPS con el nombre
+escrito, ?author= y /author/ con 403, y "ErrorDocument 403 default". Este último porque el 403 del
+servidor pasaba por WordPress, que igual dibujaba la página pedida, y en /author/ un nombre que no
+existe daba 404 y el que sí, 403. Después se guardaron los enlaces permanentes (Ajustes › Enlaces
+permanentes › Guardar cambios) y WordPress no tocó nuestras reglas. HSTS no va en el .htaccess: el
+servidor ya lo manda (max-age=63072000; includeSubdomains).
+
+Comprobado con curl el 2026-12-02, antes y después de la restauración:
+
+  http://tienda.fedal.cl/carrito/                        301 a https://tienda.fedal.cl/carrito/
+  lo mismo con "Host: tienda.fedal.cl:80"                301 a https://tienda.fedal.cl/carrito/
+  https://fedal.cl/tienda.fedal.cl/wp-includes/...       403
+  https://tienda.fedal.cl/?author=1, /author/x/          403, el mismo mensaje simple
+  https://tienda.fedal.cl/wp-admin/edit.php?author=1     302 al inicio de sesión (el panel sí)
+  la portada, /carrito/, /tienda/, wp-admin              igual que antes
+  fedal.cl y qa.fedal.cl                                 igual que antes
+
+Las pruebas: e2e/tienda-wp-seguridad.e2e.ts (la API sin usuarios, el sitemap y oEmbed sin el
+autor, el panel sin Gravatar, el bloqueo después de varios intentos fallidos). Lo del .htaccess no
+corre en Playground, que no usa Apache: se comprueba con curl, como arriba.

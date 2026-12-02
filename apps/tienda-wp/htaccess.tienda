@@ -38,6 +38,11 @@ RewriteCond %{REQUEST_URI} !^/wp-admin/
 RewriteRule ^ - [F]
 RewriteRule ^author/ - [F]
 
+# El 403 del servidor pasaba por WordPress, que igual dibujaba la página pedida: en /author/ daba
+# 404 con un nombre que no existe y 403 con el que sí, y así se podía adivinar. Con el mensaje
+# simple de Apache, todo 403 responde lo mismo.
+ErrorDocument 403 default
+
 # Lo que Softaculous puso aquí al instalar (compresión, caché, bloquear wp-config.php) se perdió
 # el 2026-12-01 y no hace falta: el servidor ya comprime, pone el caché y su ModSecurity bloquea
 # wp-config.php. Ver GUIA-TECNICA.txt, sección 3.

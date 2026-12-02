@@ -188,3 +188,21 @@ add_filter(
 		return $rutas;
 	}
 );
+
+/*
+ * El sitemap de usuarios y el author_url de oEmbed llevaban a /author/<nombre con que se entra al
+ * panel>/ (T417). La tienda no publica por autor: se sacan los dos.
+ */
+add_filter(
+	'wp_sitemaps_add_provider',
+	static fn ( $proveedor, $nombre ) => 'users' === $nombre ? false : $proveedor,
+	10,
+	2
+);
+add_filter(
+	'oembed_response_data',
+	static function ( $datos ) {
+		unset( $datos['author_name'], $datos['author_url'] );
+		return $datos;
+	}
+);
