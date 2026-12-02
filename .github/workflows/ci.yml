@@ -109,7 +109,7 @@ jobs:
             exit 1
           }
 
-      - name: Tests (API, web, deploy/ y hooks de Claude Code)
+      - name: Tests (API, web, deploy/, hooks de Claude Code y la tienda)
         run: npm test
 
       - name: Build

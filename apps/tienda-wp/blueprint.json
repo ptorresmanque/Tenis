@@ -1,0 +1,100 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"preferredVersions": {
+		"php": "8.3",
+		"wp": "7.1.5"
+	},
+	"features": {
+		"networking": true
+	},
+	"landingPage": "/tienda/",
+	"steps": [
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "url",
+				"url": "https://downloads.wordpress.org/plugin/woocommerce.11.3.1.zip"
+			},
+			"options": {
+				"activate": false
+			}
+		},
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "url",
+				"url": "https://downloads.wordpress.org/plugin/transbank-webpay-plus-rest.1.14.0.zip"
+			},
+			"options": {
+				"activate": false
+			}
+		},
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "url",
+				"url": "https://downloads.wordpress.org/plugin/loginizer.2.1.4.zip"
+			},
+			"options": {
+				"activate": false
+			}
+		},
+		{
+			"step": "setSiteLanguage",
+			"language": "es_CL"
+		},
+		{
+			"step": "activatePlugin",
+			"pluginPath": "woocommerce/woocommerce.php"
+		},
+		{
+			"step": "activatePlugin",
+			"pluginPath": "transbank-webpay-plus-rest/webpay-rest.php"
+		},
+		{
+			"step": "activatePlugin",
+			"pluginPath": "loginizer/loginizer.php"
+		},
+		{
+			"step": "activateTheme",
+			"themeFolderName": "fedal-tienda"
+		},
+		{
+			"step": "setSiteOptions",
+			"options": {
+				"blogname": "Tienda FEDAL Tennis Center",
+				"timezone_string": "America/Santiago",
+				"date_format": "j \\d\\e F \\d\\e Y",
+				"woocommerce_default_country": "CL:CL-AR",
+				"woocommerce_allowed_countries": "specific",
+				"woocommerce_specific_allowed_countries": [
+					"CL"
+				],
+				"woocommerce_ship_to_countries": "",
+				"woocommerce_currency": "CLP",
+				"woocommerce_price_num_decimals": "0",
+				"woocommerce_price_thousand_sep": ".",
+				"woocommerce_price_decimal_sep": ",",
+				"woocommerce_coming_soon": "no",
+				"woocommerce_transbank_webpay_plus_rest_settings": {
+					"enabled": "yes",
+					"environment": "TEST"
+				},
+				"woocommerce_feature_order_attribution_enabled": "no",
+				"show_avatars": "0"
+			}
+		},
+		{
+			"step": "wp-cli",
+			"command": "wp wc product create --name='Tubo de pelotas de prueba' --type=simple --regular_price=5000 --virtual=true --user=admin"
+		},
+		{
+			"step": "runPHP",
+			"code": "<?php require '/wordpress/wp-content/datos-tienda/semilla-local.php';"
+		},
+		{
+			"step": "runPHP",
+			"code": "<?php require '/wordpress/wp-load.php'; update_option( 'show_on_front', 'page' ); update_option( 'page_on_front', wc_get_page_id( 'shop' ) ); wp_delete_post( 1, true ); wp_delete_post( 2, true );"
+		}
+	]
+}

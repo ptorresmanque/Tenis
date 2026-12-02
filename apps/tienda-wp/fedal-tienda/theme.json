@@ -1,0 +1,85 @@
+{
+	"$schema": "https://schemas.wp.org/wp/7.1/theme.json",
+	"version": 3,
+	"settings": {
+		"color": {
+			"palette": [
+				{ "slug": "base", "name": "Blanco", "color": "#FFFFFF" },
+				{ "slug": "contrast", "name": "Texto", "color": "#0F172A" },
+				{ "slug": "accent-1", "name": "Celeste", "color": "#EBF4FF" },
+				{ "slug": "accent-2", "name": "Verde suave", "color": "#D1FAE5" },
+				{ "slug": "accent-3", "name": "Azul FEDAL", "color": "#0B4F9E" },
+				{ "slug": "accent-4", "name": "Texto secundario", "color": "#475569" },
+				{ "slug": "accent-5", "name": "Fondo suave", "color": "#F4F8FD" },
+				{ "slug": "accent-6", "name": "Borde", "color": "#DCE7F5" },
+				{ "slug": "azul-hover", "name": "Azul al pasar el cursor", "color": "#1565C0" }
+			]
+		},
+		"typography": {
+			"fontFamilies": [
+				{
+					"slug": "barlow",
+					"name": "Barlow",
+					"fontFamily": "Barlow, ui-sans-serif, system-ui, sans-serif",
+					"fontFace": [
+						{ "fontFamily": "Barlow", "fontStyle": "normal", "fontWeight": "400", "fontDisplay": "swap", "src": ["file:./assets/fonts/barlow-400.woff2"] },
+						{ "fontFamily": "Barlow", "fontStyle": "normal", "fontWeight": "500", "fontDisplay": "swap", "src": ["file:./assets/fonts/barlow-500.woff2"] },
+						{ "fontFamily": "Barlow", "fontStyle": "normal", "fontWeight": "600", "fontDisplay": "swap", "src": ["file:./assets/fonts/barlow-600.woff2"] },
+						{ "fontFamily": "Barlow", "fontStyle": "normal", "fontWeight": "700", "fontDisplay": "swap", "src": ["file:./assets/fonts/barlow-700.woff2"] }
+					]
+				},
+				{
+					"slug": "barlow-condensed",
+					"name": "Barlow Condensed",
+					"fontFamily": "\"Barlow Condensed\", \"Arial Narrow\", ui-sans-serif, sans-serif",
+					"fontFace": [
+						{ "fontFamily": "Barlow Condensed", "fontStyle": "normal", "fontWeight": "600", "fontDisplay": "swap", "src": ["file:./assets/fonts/barlow-condensed-600.woff2"] },
+						{ "fontFamily": "Barlow Condensed", "fontStyle": "normal", "fontWeight": "700", "fontDisplay": "swap", "src": ["file:./assets/fonts/barlow-condensed-700.woff2"] }
+					]
+				}
+			]
+		}
+	},
+	"styles": {
+		"css": ".wp-block-woocommerce-add-to-cart-form :is(form.cart:has(> .single_add_to_cart_button), .variations_button){display:flex;flex-wrap:wrap;align-items:stretch;gap:.75rem}.wp-block-woocommerce-add-to-cart-form :is(form.cart:has(> .single_add_to_cart_button), .variations_button)::before,.wp-block-woocommerce-add-to-cart-form :is(form.cart:has(> .single_add_to_cart_button), .variations_button)::after{display:none}.wp-block-woocommerce-add-to-cart-form .quantity{display:flex}.wp-block-woocommerce-add-to-cart-form .quantity .qty{min-height:2.75rem}.wp-block-woocommerce-add-to-cart-form table.variations,.wp-block-woocommerce-add-to-cart-form table.variations :is(tbody,tr,th,td){display:block;width:100%}.wp-block-woocommerce-add-to-cart-form table.variations select{width:100%;max-width:100%}.fedal-tabla-de-tallas{border-collapse:collapse;margin-block:1rem 2rem}.fedal-tabla-de-tallas caption{text-align:left;font-weight:600;padding-block:.5rem}.fedal-tabla-de-tallas :is(th,td){padding:.4rem .9rem;text-align:center;border-bottom:1px solid var(--wp--preset--color--accent-6)}.fedal-tabla-de-tallas thead th{background:var(--wp--preset--color--accent-5)}",
+		"color": {
+			"background": "var:preset|color|base",
+			"text": "var:preset|color|contrast"
+		},
+		"typography": {
+			"fontFamily": "var:preset|font-family|barlow",
+			"fontWeight": "400",
+			"letterSpacing": "normal"
+		},
+		"elements": {
+			"heading": {
+				"typography": {
+					"fontFamily": "var:preset|font-family|barlow-condensed",
+					"fontWeight": "700",
+					"letterSpacing": "-0.01em"
+				}
+			},
+			"link": {
+				"color": { "text": "var:preset|color|accent-3" },
+				":hover": { "color": { "text": "var:preset|color|azul-hover" } }
+			},
+			"button": {
+				"color": {
+					"background": "var:preset|color|accent-3",
+					"text": "var:preset|color|base"
+				},
+				"typography": { "fontWeight": "600" },
+				"border": { "radius": "0" },
+				":hover": {
+					"color": {
+						"background": "var:preset|color|azul-hover",
+						"text": "var:preset|color|base"
+					}
+				},
+				":focus": {
+					"outline": { "color": "var:preset|color|accent-3", "offset": "2px" }
+				}
+			}
+		}
+	}
+}

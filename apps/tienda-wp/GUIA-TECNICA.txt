@@ -1,0 +1,727 @@
+GUÍA TÉCNICA DE LA TIENDA (tienda.fedal.cl)
+==========================================
+
+Qué se instaló y se configuró en cPanel y en wp-admin, para poder rehacer la tienda si hace
+falta (SPEC-tienda.md, D12). Cada tarea del plan (T406–T422) agrega lo suyo. Va en .txt y no en
+.md porque el .gitignore del repo deja fuera todo *.md.
+
+Ninguna contraseña ni llave va aquí: el repo es público.
+
+
+1. Hosting (T406, 2026-12-01)
+-----------------------------
+
+Servidor: pyme117.pymedns.net, cPanel 134 (Jupiter), CloudLinux con CageFS, Apache, MariaDB.
+Cuenta fedalcl, la misma de fedal.cl y qa.fedal.cl.
+
+Lo medido el 2026-12-01, antes de instalar nada:
+
+  Uso de archivos (inodos)   113.432 de 400.000 (28 %)
+  Disco                      3 GB, sin límite
+  Memoria física             161 MB de 3 GB
+  Procesos de entrada        límite 10
+  Subdominios                1 de 5 (2 de 5 con la tienda)
+  Bases de datos             2, sin límite
+  PHP de la cuenta           7.4; el selector ofrece hasta 8.4
+
+Requisitos vigentes al 2026-12-01 (API de wordpress.org):
+
+  WordPress 7.1.5            PHP 7.4 o más
+  WooCommerce 11.3.1         WordPress 7.0 y PHP 7.4 o más
+  Transbank Webpay 1.14.0    PHP 8.2 o más (manda este)
+
+PHP por dominio: NO se puede. El selector de PHP de CloudLinux necesita "Aislamiento de sitios"
+para eso, y el proveedor lo tiene denegado. La versión de PHP es una sola para toda la cuenta.
+fedal.cl y qa.fedal.cl no ejecutan PHP (son estáticos más la API en Node): el 2026-12-01 no
+había ningún .php en public_html.
+
+PHP de la cuenta: 7.4 → 8.3 el 2026-12-01, con el visto bueno del usuario, en cPanel ›
+Seleccionar Versión PHP › Configuración global de la cuenta › 8.3 › Aplicar. Antes y después,
+fedal.cl (portada, /el-club, /torneos, /api/club, /api/salud) y qa.fedal.cl respondieron 200 con
+los mismos tiempos.
+
+Extensiones de PHP 8.3, en la misma pantalla › Extensiones:
+- Se activaron fileinfo (WordPress revisa el tipo de lo que se sube) y opcache (rendimiento).
+- Ya venían activas: mysqli, mysqlnd, curl, gd, mbstring, intl, exif, dom, xml, zip, openssl.
+- Al activarlas, CloudLinux apagó nd_mysqli por conflicto con mysqli. Queda mysqli, que es la que
+  usa WordPress.
+- Quedan apagadas sodium (WordPress trae su reemplazo, sodium_compat) e imagick (gd basta).
+
+Opciones de PHP 8.3 (sin cambios): memory_limit 2048M, upload_max_filesize 512M,
+post_max_size 1024M, max_execution_time 600, max_input_vars 20000,
+date.timezone America/Santiago.
+
+OJO al probar otra versión de PHP: cada versión guarda sus propias extensiones. Si se cambia de
+versión, hay que revisar esta lista otra vez.
+
+
+2. Subdominio y certificado (T406, 2026-12-01)
+----------------------------------------------
+
+- Creado en cPanel › Dominios › Create A New Domain: tienda.fedal.cl, SIN compartir la carpeta
+  de fedal.cl. Carpeta: /home/fedalcl/public_html/tienda.fedal.cl. El servidor no deja
+  carpetas fuera de public_html.
+- El DNS lo agregó cPanel solo: tienda.fedal.cl y www.tienda.fedal.cl apuntan a 186.64.116.75.
+- Certificado: lo cubre el comodín *.fedal.cl de Let's Encrypt que ya tenía la cuenta
+  (vigente hasta el 2027-01-04, lo renueva el hosting). No cubre www.tienda.fedal.cl, que no se
+  usa.
+
+
+3. .htaccess de la tienda (T406, 2026-12-01)
+--------------------------------------------
+
+La carpeta está dentro de public_html, así que hereda el .htaccess de fedal.cl
+(deploy/htaccess.prod). Sin uno propio, la tienda daba 500: la reescritura de fedal.cl busca
+un index.csr.html que aquí no existe.
+
+El .htaccess propio es apps/tienda-wp/htaccess.tienda. Se copió a mano en
+public_html/tienda.fedal.cl/.htaccess con el administrador de archivos (Editar › "Switch to
+legacy editor", que no completa paréntesis ni comillas solo). WordPress agregará su bloque
+entre "# BEGIN WordPress" y "# END WordPress", después de estas reglas.
+
+Comprobado con curl el 2026-12-01:
+
+  http://tienda.fedal.cl/              301 a https://tienda.fedal.cl/
+  https://tienda.fedal.cl/cgi-bin      301 a /cgi-bin/ (DirectorySlash On funciona)
+  https://fedal.cl/tienda.fedal.cl/    403
+  fedal.cl, /el-club, /api/club, www.fedal.cl y qa.fedal.cl: igual que antes
+
+OJO (T417, 2026-12-01): estas reglas se perdieron en el servidor, y con ellas las de Softaculous.
+Un comentario del archivo nombraba la marca de inicio del bloque de WordPress, y WordPress busca
+esa marca como texto en cualquier línea: al reescribir su bloque (probablemente al activar
+WooCommerce), tomó desde ese comentario y borró todo lo que seguía. Desde entonces, por HTTP las
+páginas internas respondían 200 sin pasar a HTTPS, y fedal.cl/tienda.fedal.cl/wp-includes/...
+servía archivos de la tienda. El archivo ya no nombra la marca, y apps/tienda-wp/htaccess.test.mjs
+(en npm test) falla si vuelve a nombrarla. Lo de Softaculous no se repuso: el servidor ya comprime
+(gzip), manda por su cuenta los encabezados de caché, no sirve los .ht* (403) y su ModSecurity
+bloquea wp-config.php (406).
+
+
+4. WordPress y WooCommerce (T407, 2026-12-01)
+---------------------------------------------
+
+WordPress 7.1.5, instalado con Softaculous (cPanel › Softaculous Apps Installer › WordPress ›
+Instalar):
+- URL https://tienda.fedal.cl, en la raíz (carpeta vacía, no /wp).
+- Base de datos fedalcl_tienda, con usuario y clave que creó Softaculous. Prefijo de tablas al azar.
+- Administrador con correo tienda@fedal.cl. El usuario y la contraseña los eligió el usuario (no
+  se anotan aquí: el repo es público).
+- Sin los plugins que Softaculous marca por defecto (Loginizer, CookieAdmin, OneMCP y el conjunto
+  AIOS). La seguridad se elige en T417.
+- Actualizaciones automáticas: WordPress solo en versiones menores. Plugins y tema, a mano.
+- Sin enviar por correo los datos de la instalación.
+- Softaculous se niega a instalar si en la carpeta ya hay un .htaccess. Se marcó "sobrescribir",
+  y después se volvieron a poner las reglas de htaccess.tienda al comienzo (sección 3).
+
+Lo que Softaculous dejó en el .htaccess, después de nuestras reglas: compresión con mod_deflate,
+caché con mod_expires (ExpiresDefault de 30 días), bloqueo de wp-config.php y de .ht*,
+ErrorDocument 403 / y el bloque de WordPress. El ExpiresDefault no pesa, porque la configuración
+global del servidor gana: las páginas salen con max-age=0 y los estáticos de WordPress con 7 días
+(medido con curl el 2026-12-01).
+
+Lo que trae wp-config.php al final, DESPUÉS de require wp-settings.php (no lo puso nadie de este
+proyecto; probablemente el hosting o Softaculous):
+
+  define('DISALLOW_FILE_EDIT', true);     apaga los editores de temas y plugins de wp-admin
+                                          (comprobado: plugin-editor.php da 403)
+  define('DISABLE_WP_CRON', true);        NO tiene efecto, porque va después de wp-settings.php y
+                                          el cron ya corrió. Ojo: si alguien la sube antes de
+                                          wp-settings.php, el cron de WordPress se apaga, y con él
+                                          las tareas programadas de WooCommerce (por ejemplo,
+                                          cancelar pedidos impagos). Hoy no hay cron del servidor
+                                          que lo reemplace.
+  define (WP_POST_REVISIONS, false);      mal escrita (sin comillas): no apaga nada.
+
+wp-config.php no se toca: guarda la clave de la base de datos.
+
+Ajustes › Generales: idioma Español de Chile (es_CL; WordPress, WooCommerce y Twenty Twenty-Five
+tienen traducción completa a es_CL, el plugin de Transbank no trae y ya viene en español), zona
+horaria America/Santiago, fecha "j \d\e F \d\e Y" y hora "G:i". La traducción es_CL escribe el mes
+con mayúscula ("1 de Diciembre de 2026"); el formato no lo puede corregir.
+
+WooCommerce 11.3.1, desde Plugins › Agregar plugin:
+- Se saltó el asistente guiado y NO se aceptó compartir datos de uso (la casilla venía marcada).
+- País de la tienda Chile, región La Araucanía. Dirección Lircay lt 42, Temuco.
+- Moneda: peso chileno (CLP), 0 decimales, miles con punto, signo a la izquierda ($12.990). Eran
+  los valores por defecto para Chile.
+- Visibilidad del sitio: "Próximamente" para TODO el sitio (no solo las páginas de la tienda). Así
+  arrancan las tiendas nuevas. El enlace privado para compartir está apagado.
+- WooCommerce creó /tienda/, /carrito/, /finalizar-compra/ y /mi-cuenta/.
+
+Quedan para después:
+- T411: el contenido de ejemplo de WordPress (Sample Page, Hello world) y los enlaces de relleno
+  del pie y de la página de "Próximamente" (LinkedIn, Instagram y Facebook apuntan a las portadas
+  genéricas de esas redes).
+- T417: los plugins de ejemplo Akismet y Hello Dolly (inactivos), y display_errors, que está
+  encendido en PHP: un aviso de PHP se ve en pantalla.
+
+
+5. Correo (T408, 2026-12-01)
+----------------------------
+
+- Casilla tienda@fedal.cl, creada en cPanel › Cuentas de correo electrónico (1 GB). La
+  contraseña la escribió el usuario. Se lee en cPanel › Cuentas de correo › Check Email
+  (Roundcube), sin escribir clave.
+- cPanel › Email Deliverability: fedal.cl "Valid". En el DNS: SPF con la IP del servidor
+  (186.64.116.75), DKIM en default._domainkey y DMARC p=quarantine. No se tocó nada.
+  tienda.fedal.cl sale "Problems Exist (DMARC)", y no importa: la tienda escribe desde
+  @fedal.cl, no desde @tienda.fedal.cl.
+- WooCommerce › Ajustes › Correos electrónicos: remitente "Tienda FEDAL Tennis Center"
+  <tienda@fedal.cl>, y tienda@fedal.cl recibe Nuevo pedido, Pedido cancelado y Pedido fallido.
+  Lo tomó solo del correo del admin y del título del sitio.
+- WooCommerce › Ajustes › Productos › Inventario: los avisos de stock bajo (umbral 2) y agotado
+  van a tienda@fedal.cl. El umbral se fija en T412.
+- Prueba del 2026-12-01 con "Enviar un correo electrónico de prueba" (en la misma pantalla de
+  correos): llegó a tienda@fedal.cl y a un Gmail, en la bandeja de entrada, con SPF, DKIM y DMARC
+  en PASS (lo revisó el usuario en "Mostrar original").
+- cPanel › Monitorizar el envío no registró ese correo, que sale por el mail() de PHP: no sirve
+  para comprobar la entrega de la tienda.
+- Ojo: los correos propios de WordPress (avisos al admin) salen de wordpress@tienda.fedal.cl, el
+  subdominio sin DMARC propio. A los compradores no les afecta: sus correos (pedido, cuenta,
+  contraseña) los manda WooCommerce desde tienda@fedal.cl.
+
+
+6. La tienda local en WordPress Playground (T409, 2026-12-01)
+-------------------------------------------------------------
+
+Prueba de concepto con resultado positivo: Playground (con Node, sin PHP ni Docker) levanta
+WooCommerce con el plugin de Transbank, y una compra con Webpay de integración se aprueba y vuelve a la tienda local
+(pedido "Procesando" con "Transacción aprobada"). Las pruebas de punta a punta pueden correr en
+local, incluido el pago.
+
+Cómo se levanta:
+1. Una sola vez, los certificados raíz (ver "El tropiezo" abajo):
+     mkdir -p apps/tienda-wp/.certs && cp /etc/ssl/cert.pem apps/tienda-wp/.certs/ca-certificates.crt
+   apps/tienda-wp/.certs/ no se versiona (apps/tienda-wp/.gitignore).
+2. El servidor, desde la carpeta del repo (o con la configuración "tienda-wp" de
+   .claude/launch.json, que hace lo mismo):
+     npx -y @wp-playground/cli@3.1.67 server --blueprint=apps/tienda-wp/blueprint.json \
+       --port=9400 --login --mount=$PWD/apps/tienda-wp/.certs:/etc/ssl/certs \
+       --mount=$PWD/apps/tienda-wp/fedal-tienda:/wordpress/wp-content/themes/fedal-tienda \
+       --mount=$PWD/apps/tienda-wp/datos:/wordpress/wp-content/datos-tienda
+   Los tres montajes hacen falta: el blueprint activa el tema y corre datos/semilla-local.php.
+   Tarda unos 2 minutos en estar listo ("Ready! WordPress is running on http://127.0.0.1:9400").
+   Cada arranque parte de cero: el blueprint es la fuente de la configuración local.
+3. Las pruebas (e2e/ no se versiona):
+     npx playwright test -c e2e/tienda-wp.config.ts
+
+Lo que hace apps/tienda-wp/blueprint.json:
+- Las mismas versiones que tienda.fedal.cl: WordPress 7.1.5, WooCommerce 11.3.1 y Transbank 1.14.0
+  (los plugins por su .zip de downloads.wordpress.org). Al actualizar algo en tienda.fedal.cl, primero
+  se sube aquí la versión y se corren las pruebas: los filtros del tema dependen de textos exactos de
+  WooCommerce y del plugin.
+- Instala WooCommerce y Transbank Webpay SIN activarlos, pone el idioma es_CL y recién después
+  los activa. En otro orden, WooCommerce crea sus páginas en inglés (/shop/, /cart/): su
+  traducción todavía no está cuando se activa.
+- Pesos chilenos sin decimales, Chile › La Araucanía, America/Santiago, sin "Próximamente".
+- Webpay Plus activo en ambiente TEST (integración). El plugin trae solo el código de comercio
+  público de integración (597055555532) y su llave pública: no hay nada secreto en el blueprint.
+- Un producto virtual de prueba de $5.000 (virtual para no depender del envío).
+- "Error downloading translations for plugin" en el arranque es Transbank, que no tiene
+  traducciones en wordpress.org; sus textos ya están en español.
+
+El tropiezo: el PHP de Playground no trae certificados raíz, y el SDK de Transbank llama a
+webpay3gint.transbank.cl con cURL: "cURL error 77: error setting certificate verify
+locations: CAfile: /etc/ssl/certs/ca-certificates.crt". El blueprint no puede escribir en /etc
+(pasos mkdir y cp: "Could not write"), así que se monta un archivo del computador en esa ruta.
+
+Para la compra de prueba en integración, las tarjetas y el banco de prueba son los que publica
+Transbank en transbankdevelopers.cl (en el banco de prueba se elige Aceptar o Rechazar).
+
+La orden de compra que el plugin le manda a Transbank sale como "wc-<8 caracteres al azar>-<n.º
+de pedido>" (en la prueba, wc-c7d80f63-12). Con el mismo código de comercio que fedal.cl, no
+debería chocar con las órdenes del sitio.
+
+
+7. El tema hijo fedal-tienda (T410, 2026-12-01)
+-----------------------------------------------
+
+Tema padre: Twenty Twenty-Five (D2). WordPress lo trae incluido; no hace falta instalarlo.
+Tema hijo: apps/tienda-wp/fedal-tienda/, con solo dos archivos y las fuentes:
+- style.css: el encabezado que declara el tema (Template: twentytwentyfive). Sin CSS.
+- theme.json: la marca. WordPress lo mezcla con el del padre.
+- assets/fonts/: Barlow 400, 500, 600 y 700, y Barlow Condensed 600 y 700, las mismas woff2 de
+  fedal.cl (apps/web/src/fuentes/, subconjunto latin). Unos 85 KB, más la licencia OFL. Se
+  sirven desde tienda.fedal.cl: ninguna petición a Google Fonts.
+
+La paleta. Un theme.json hijo REEMPLAZA la paleta entera del padre, y los estilos y patrones de
+Twenty Twenty-Five usan los nombres base, contrast y accent-1 a accent-6. Por eso se conservan
+esos nombres y se les dan los colores del club (design-system/club-de-tenis/MASTER.md):
+
+  base       #FFFFFF  fondo de página (blanco, para que las fotos de producto no queden en
+                      un recuadro; fedal.cl usa #F4F8FD, que aquí queda en accent-5)
+  contrast   #0F172A  texto
+  accent-1   #EBF4FF  celeste (donde el padre usaba el amarillo de fondo)
+  accent-2   #D1FAE5  verde suave (donde el padre usaba el rosado)
+  accent-3   #0B4F9E  azul FEDAL: botones y enlaces (donde el padre usaba el morado)
+  accent-4   #475569  texto secundario
+  accent-5   #F4F8FD  fondo de secciones
+  accent-6   #DCE7F5  bordes
+  azul-hover #1565C0  botones y enlaces al pasar el mouse
+
+Las letras: el texto en Barlow 400 y los títulos en Barlow Condensed 700, como fedal.cl. Los
+botones (incluidos los de WooCommerce: "Agregar al carrito", "Realizar el pedido") en azul con
+texto blanco y esquinas rectas, como fedal.cl: el bloque de botón del núcleo trae
+border-radius 9999px (píldora) y Twenty Twenty-Five no lo cambia.
+
+CSS propio (styles.css de theme.json, porque un tema de bloques no carga el style.css del hijo):
+- La fila de cantidad y "Agregar al carrito" de la ficha. WooCommerce la arma como grilla fija
+  (cantidad y botón siempre lado a lado). Entre 782 y ~830 px de ancho la ficha pone foto y
+  resumen lado a lado, la columna del resumen queda en ~160 px y el botón se salía de la
+  pantalla. Ahora la fila es flex con wrap: si no cabe, el botón baja a la línea siguiente.
+  Solo afecta la fila que tiene el botón (:has), no la tabla de variantes.
+- La cantidad con min-height de 2.75rem (44 px, el mínimo para tocar con el dedo): al quedar
+  sola en su línea, sin la grilla que la estiraba, medía 20 px.
+
+Cómo se sube a tienda.fedal.cl: un .zip de la carpeta (T411):
+  cd apps/tienda-wp && zip -r fedal-tienda.zip fedal-tienda -x '*.DS_Store'
+y wp-admin › Apariencia › Temas › Agregar tema › Cargar tema.
+
+En local, Playground monta la carpeta en wp-content/themes/fedal-tienda (configuración
+"tienda-wp" de .claude/launch.json) y el blueprint lo activa: un cambio en theme.json se ve al
+recargar, sin reiniciar.
+
+La prueba: e2e/tienda-wp-tema.e2e.ts. Botones azules y rectos en la ficha y en la grilla;
+títulos en Barlow Condensed y texto en Barlow, las dos cargadas; ninguna petición a Google Fonts y
+todas las woff2 del propio dominio; a 375, 768 y 790 px, sin desborde en portada, ficha, carro y
+pago, y la cantidad con 44 px de alto.
+
+Pendiente para T411: el logo (se sube en wp-admin, no va en el tema), la cabecera y el pie, y
+textos que WooCommerce deja en inglés en la ficha ("Category:").
+
+
+8. Cabecera, pie y el tema en tienda.fedal.cl (T411, 2026-12-01)
+----------------------------------------------------------------
+
+Lo que se agregó al tema hijo:
+- parts/header.html: el logo (assets/logo-fedal.svg, el mismo de fedal.cl, con sus colores
+  fijos para usarse en un img) enlazado a la portada, y un menú con "Tienda" y "fedal.cl". Los
+  íconos de cuenta y carro los inserta WooCommerce solo en la cabecera (block hooks). Las
+  categorías se suman al menú en T412.
+- parts/footer.html: tienda y dirección, consultas a tienda@fedal.cl y el enlace a fedal.cl. Los
+  textos legales se enlazan en T416, cuando existan.
+- templates/coming-soon.html: la página que ve un visitante mientras la tienda está en
+  "Próximamente". Reemplaza la de WooCommerce, que traía íconos de redes de relleno.
+- functions.php: un filtro (render_block_data) que cambia "Category: " por "Categoría: " y
+  "Tags: " por "Etiquetas: " en la ficha. WooCommerce los trae fijos en inglés en su plantilla
+  de bloques y la traducción no los alcanza; así no hay que copiar la plantilla entera.
+
+Cómo se subió a tienda.fedal.cl (2026-12-01):
+1. El .zip: cd apps/tienda-wp && zip -r ~/Downloads/fedal-tienda.zip fedal-tienda -x '*.DS_Store'
+   (apps/tienda-wp/.gitignore deja fuera los .zip).
+2. wp-admin › Apariencia › Temas › Agregar tema › botón "Cargar tema", elegir el .zip, "Instalar
+   ahora". Lo hace el usuario: el navegador del panel no puede elegir archivos.
+   OJO: la dirección directa theme-install.php?upload da "406 Not Acceptable" (ModSecurity del
+   hosting). Hay que entrar por theme-install.php y apretar el botón.
+3. Activar "Tienda FEDAL Tennis Center" en Apariencia › Temas (hasta la versión 1.0.0 se llamaba
+   "FEDAL Tienda").
+4. Para actualizar el tema más adelante: el mismo .zip por "Cargar tema"; WordPress ofrece
+   reemplazar el instalado. Antes de armar el .zip se sube "Version" en style.css (1.1.0 desde la
+   revisión del checkpoint B), para saber cuál está en el servidor (Apariencia › Temas).
+
+Ojo con el tema:
+- La cabecera y la página de "Próximamente" llevan rutas escritas a mano: el logo en
+  /wp-content/themes/fedal-tienda/assets/ y las categorías en /categoria-producto/<slug>/. Si cambia
+  la carpeta del tema o la base de los enlaces de categoría (Ajustes › Enlaces permanentes), hay
+  que cambiarlas.
+- Parte de la tienda vive en el tema (functions.php): los textos corregidos, el aviso de Starken,
+  los avisos de Webpay y la tabla de tallas. Si se activa o se previsualiza otro tema, se pierden.
+
+Ajustes hechos en tienda.fedal.cl:
+- Ajustes › Lectura: la página de inicio es una página estática, "Tienda".
+- A la papelera (se pueden recuperar): la entrada "Hello world!" y la página "Sample Page".
+- Se dejaron los borradores "Política de devoluciones y reembolsos" (de WooCommerce) y "Privacy
+  Policy" (de WordPress) para T416.
+
+Comprobado el 2026-12-01: un visitante ve la página propia de "Próximamente" (logo, textos, sin
+redes de relleno, Barlow desde el propio dominio); el admin ve cabecera, portada de la tienda y
+pie. fedal.cl y qa.fedal.cl, igual.
+
+Hecho en T417 (privacidad): el ícono de cuenta mostraba el avatar de Gravatar, que le pasaba
+la IP de quien tiene sesión a un servicio externo. Se apagó en Ajustes › Comentarios ›
+Avatares (sección 14).
+
+Las pruebas: e2e/tienda-wp-cabecera-pie.e2e.ts (logo y su enlace, menú sin páginas de ejemplo,
+la portada es la tienda, el pie, "Categoría:" en la ficha). Corren contra la tienda local, que con
+el blueprint también tiene la tienda de portada y no tiene contenido de ejemplo.
+
+
+9. El catálogo (T412, 2026-12-01)
+---------------------------------
+
+Categorías (Productos › Categorías): Zapatillas, Raquetas, Ropa, Pelotas, Cuerdas y Accesorios,
+con esos slugs. Van en el menú, dentro de "Tienda" (parts/header.html). Ojo: cuando el menú tiene
+submenú, WooCommerce deja de insertar solo los íconos de cuenta y carro, así que la cabecera los
+trae escritos (bloques customer-account y mini-cart).
+
+Atributos globales (Productos › Atributos), con orden personalizado:
+- Talla: en talla chilena (CL), decisión del usuario del 2026-12-01. Por ahora 39 a 42; las que
+  falten se agregan al cargar los productos.
+- Color: Azul, Blanco, Negro.
+- Grip: L0 (4"), L1 (4 1/8"), L2 (4 1/4"), L3 (4 3/8"), L4 (4 1/2"), L5 (4 5/8").
+
+La tabla de tallas: una pestaña "Tabla de tallas" en la ficha, solo en la categoría Zapatillas
+(functions.php y partes/tabla-de-tallas.php). Es la de nike.cl, de hombre y de mujer: CL, US y
+largo del pie en cm. Coincide con las de Wilson y New Balance Chile. Al cargar productos de otras
+marcas, ojo: Asics se separa en las tallas altas, Head y Joma llaman "Nacional" a otra escala, y
+Babolat y Adidas venden por talla US. Hay que pasarlas a CL con la tabla de la marca.
+Ojo: la pestaña sale si el producto está en la categoría Zapatillas misma. Si algún día se crean
+subcategorías (Zapatillas › Mujer), hay que marcar también Zapatillas.
+
+Venta por encargo: apagada (usuario, 2026-12-01). En cada variante, "¿Permitir reservas?" en
+"No permitir". Una talla sin stock se ve en la lista, sale "Agotado" y el botón queda
+deshabilitado.
+
+Stock bajo (WooCommerce › Ajustes › Productos › Inventario): umbral 2 y agotado en 0; los dos
+avisos van a tienda@fedal.cl.
+OJO: en WooCommerce 11.3.1 el aviso solo sale cuando un PEDIDO descuenta stock
+(wc_reduce_stock_levels). Si se baja el stock a mano en wp-admin, no llega nada.
+Prueba del 2026-12-01: con el tubo de pelotas en 2, un pedido manual (#25, 1 tubo, sin cliente,
+"Procesando") bajó el stock de 2 a 1 y a tienda@fedal.cl llegaron "[Tienda FEDAL Tennis Center]
+Producto con pocas existencias" y "Tienes un nuevo pedido: #25". Después el pedido se canceló
+(devolvió la unidad), quedó en la papelera, y el tubo volvió a 12.
+
+Los productos de prueba en tienda.fedal.cl: datos/productos-de-prueba.csv, importado por
+Productos › Importar. Los encabezados van en inglés para que WooCommerce los asigne solo.
+- "Tubo de pelotas de prueba" (id 20, PRUEBA-PELOTAS): $5.000, stock 12, en Pelotas.
+- "Zapatilla de tenis de prueba" (id 19, PRUEBA-ZAPATILLA): $64.990, tallas 39, 40, 41 y 42 con
+  stock 3, 1, 0 y 5.
+Se borran antes de abrir: la descripción corta dice "Producto de prueba: no se vende".
+En local, el blueprint arma lo mismo con datos/semilla-local.php.
+
+"1 disponible": la traducción es_CL dice "1 disponibles". Lo arregla un filtro de functions.php
+(woocommerce_get_availability_text). En tienda.fedal.cl desde el .zip del 2026-12-01 (T413).
+
+Las pruebas: e2e/tienda-wp-catalogo.e2e.ts (las seis categorías y el menú, la talla sin stock no
+se compra, "1 disponible" y "3 disponibles", la tabla de tallas solo en las zapatillas).
+
+
+10. Las entregas (T413, 2026-12-01)
+-----------------------------------
+
+Dos formas, las dos nativas de WooCommerce y de $0 en la tienda (D4):
+
+- Despacho Starken por pagar. WooCommerce › Ajustes › Envío › Zonas de envío: zona "Chile"
+  (región: Chile) con un "Precio fijo" llamado "Despacho Starken por pagar", impuesto "Ninguno" y
+  costo 0. El comprador le paga el envío a Starken al recibir; la tienda no cotiza ni hace
+  etiquetas.
+- Retiro en el club. WooCommerce › Ajustes › Envío › Retiro en local (el del pago por bloques):
+  activado, título "Retiro en el club", sin precio, y una ubicación "FEDAL Tennis Center",
+  Lircay lt 42, Temuco, La Araucanía, Chile, con el detalle "Horario de retiro: lunes a viernes
+  de 9:00 a 22:00; sábado y domingo de 9:00 a 20:00." (el del club; el usuario lo confirmó el
+  2026-12-01, primero de 9:00 a 22:00 y después por días, al ver en la revisión que fedal.cl cierra
+  a las 20:00 el fin de semana).
+
+WooCommerce › Ajustes › General: vende solo a Chile ("Vender a países específicos": Chile) y
+despacha a todos los países donde vende. Así no aparece la lista de todos los países y nadie
+puede elegir una dirección donde Starken no llega.
+
+Lo que pone el tema (functions.php):
+- El aviso "El envío lo pagas al recibir, directo a Starken." va como plazo de entrega de la tarifa
+  de precio fijo (filtro woocommerce_package_rates). Es lo único que el pago por bloques muestra
+  junto a una tarifa de $0: la descripción la tapa con "Gratis".
+- El pago por bloques escribe "Gratis" en todo envío de $0. Con el despacho por pagar, eso dice
+  lo contrario de lo que pasa, así que dice "$0". Es una traducción de su JavaScript
+  ("Free" y "free", dominio woocommerce), cambiada con wp.hooks en i18n.gettext_woocommerce.
+- El aviso solo va en las tarifas de precio fijo de $0: si algún día se agrega una con costo
+  (por ejemplo, despacho en Temuco), esa no dice que se paga al recibir.
+- WooCommerce guarda las tarifas calculadas en la sesión del comprador. Si se cambia el texto del
+  aviso, los carros abiertos siguen con el anterior hasta que se guardan los ajustes de Envío.
+
+Lo que hace el pago con cada forma:
+- Con "Enviar": pide la dirección de envío y muestra "Despacho Starken por pagar — $0 — El envío
+  lo pagas al recibir, directo a Starken."
+- Con "Retiro en el club": no pide dirección de envío y muestra la ubicación, la dirección y el
+  horario. SÍ pide la dirección de facturación (nombre, dirección, ciudad, región): el pago por
+  bloques la muestra siempre que se elige retiro (showBillingFields), y no hay ajuste para
+  sacarla. El usuario decidió dejarla así (2026-12-01): sacarla pedía
+  código propio en el pago.
+
+En tienda.fedal.cl, configurado y comprobado el 2026-12-01: el .zip del tema con estos filtros lo
+subió el usuario, y el pago (como admin, con la zapatilla de prueba en el carro, que después se
+sacó) mostró las dos formas tal como se describen arriba, sin "Gratis".
+
+En local, datos/semilla-local.php arma la zona y el retiro, y blueprint.json deja la tienda
+vendiendo solo a Chile.
+
+Las pruebas: e2e/tienda-wp-entregas.e2e.ts (el retiro muestra dirección y horario y no pide
+dirección de envío; el despacho avisa que se paga al recibir, pide la dirección y solo ofrece
+Chile; el pago nunca dice "Gratis"). Ojo: Playground deja a todos los navegadores con la sesión
+del admin, y su carro se guarda entre pruebas.
+
+
+11. Webpay Plus en integración (T414, 2026-12-01)
+-------------------------------------------------
+
+En tienda.fedal.cl:
+- Plugins › Agregar plugin › "Transbank Webpay" de Transbank Developers
+  (transbank-webpay-plus-rest), versión 1.14.0. Instalado y activado el 2026-12-01.
+- Actualizaciones automáticas: apagadas (lo están en todos los plugins). Se actualiza a mano, después
+  de probar cada versión en integración (en local, con las pruebas de abajo).
+- WooCommerce › Ajustes › Pagos › Webpay Plus: "Activo", ambiente "Integración" (TEST). El plugin trae
+  ya el código de comercio público de integración (597055555532) y su llave; las de producción las
+  escribe el usuario en T422. Oneclick queda apagado.
+- Transbank › Diagnóstico › "Verificar conexión" de Webpay Plus: "Conexión OK", entorno Integración.
+  El diagnóstico avisa "El plugin no ha sido testeado con esta versión" de PHP (8.3.37): las compras
+  de prueba funcionan, pero queda anotado como riesgo.
+- Se usa con el pago por bloques: el pago clásico tiene abierto el issue #387 (no muestra el mensaje
+  después de un rechazo).
+
+Lo que ve el comprador al volver de Webpay:
+- Aprobada: "Pedido recibido", "Gracias. Tu pedido ha sido recibido." y "Transacción aprobada" con
+  el detalle del pago (orden de compra, código de autorización, últimos 4 dígitos). El pedido queda
+  "Procesando" y el stock baja.
+- Rechazada (el banco la rechaza): vuelve al pago con el carrito intacto y el aviso "No se autorizó
+  el pago y no se hizo ningún cobro. Puedes intentarlo de nuevo o pagar con otra tarjeta." El pedido
+  queda "Fallido" y el stock no baja.
+- Anulada ("Anular compra y volver" en Webpay): vuelve al pago con "Anulaste el pago en Webpay. No se
+  hizo ningún cobro: puedes intentarlo de nuevo." El pedido queda "Pendiente de pago".
+
+Estos avisos los escribe el JavaScript del plugin, fijos y sin traducción: de usted, con "orden" o en
+pasiva ("Orden cancelada por el usuario. Por favor, reintente el pago.", "Tu transacción no pudo ser
+autorizada. Ningún cobro fue realizado."). El tema los cambia por unos en tuteo después de que el
+plugin pone los suyos (functions.php, script en línea sobre tbk-front-notice-handler, códigos 8 a 12
+de transbank_status). El 12 sale de cualquier error al volver, incluso después de que Transbank
+confirmó el pago, así que pide escribir antes de reintentar. Si una versión nueva del plugin cambia
+sus textos, el tema no encuentra el aviso del plugin y lo deja como está (mejor uno que dos); si
+cambia el nombre del script, el bloque no corre. En los dos casos hay que revisar ese bloque.
+
+Ojo con los pedidos pendientes: un pedido "Pendiente de pago" (por ejemplo, una anulada) aparta su
+stock por 60 minutos (WooCommerce › Ajustes › Productos › Inventario › "Mantener en inventario"), y
+después WooCommerce lo cancela solo. Con tallas de una sola unidad, un intento abandonado deja esa
+talla sin vender por una hora. Se puede bajar ese tiempo; queda como decisión del club.
+
+WooCommerce 11.3 a veces corta el pago, al volver de Webpay, porque otra petición cambió la sesión
+al mismo tiempo ("Error al finalizar compra" con un botón "Reintentar"). El texto venía en inglés
+("Your cart changed during checkout...") y el tema lo traduce: "Tu carrito cambió mientras pagabas.
+Revísalo e inténtalo de nuevo."
+
+La fecha del pedido sale "1 de Diciembre de 2026": es el formato de WordPress en español de Chile
+(Ajustes › Generales), que el blueprint también deja en local.
+
+Las pruebas: e2e/tienda-wp-webpay.e2e.ts, contra la tienda local, que va a webpay3gint.transbank.cl
+(necesita red). Aprobada, rechazada y anulada; mira el mensaje, el estado del pedido en wp-admin y el
+stock del tubo de pelotas (con control de stock y 99 unidades en local, ver datos/semilla-local.php).
+Los datos de prueba son los públicos de transbankdevelopers.cl (Cómo empezar › Tarjetas de prueba):
+VISA 4051 8856 0044 6623, CVV 123, cualquier vencimiento; banco de prueba con RUT 11.111.111-1 y
+clave 123, donde se elige Aceptar o Rechazar. Lo que se aprendió:
+- El formulario de Webpay valida tecla por tecla: con fill() no reconoce el vencimiento.
+- El banco de prueba a veces es la página entera y a veces un iframe dentro de Webpay.
+- La MASTERCARD de prueba (5186 0595 5959 0568) no vuelve a la tienda: Webpay muestra el rechazo
+  dentro de su página y ofrece "Intentar nuevamente". El rechazo que vuelve es el del banco de prueba.
+- El ambiente de integración a veces falla por su lado ("Tu transacción no se pudo llevar a cabo"
+  antes del banco), sobre todo después de muchas transacciones seguidas: las pruebas tienen un
+  reintento.
+- Playground: si al arrancar fallan las traducciones ("Error downloading translations"), WooCommerce
+  queda en inglés (/cart/, "Login") y las pruebas fallan; hay que reiniciarlo. Y Playground entra a
+  todos como admin: el carro y la dirección del admin duran entre pruebas, por eso cada prueba vacía
+  el carro y llena la dirección.
+
+Los correos del pedido no se prueban en local (Playground no manda correo): se ven con la compra de
+prueba en tienda.fedal.cl.
+
+Compra de prueba en tienda.fedal.cl (2026-12-01): la hizo el usuario con su sesión de admin (con
+"Próximamente" la tienda no se ve como invitado), con la VISA de prueba y "Retiro en el club".
+Pedido #28 "Procesando", Webpay "Autorizada" (código 1213, tarjeta 6623), el tubo de 12 a 11, y a
+tienda@fedal.cl llegaron "Tienes un nuevo pedido: #28" y el correo del comprador (con la sesión de
+admin, el correo del comprador viene precargado con el de la cuenta, tienda@fedal.cl). Después el
+pedido se canceló (el tubo volvió a 12) y quedó en la papelera.
+- El correo del comprador decía "Colección de FEDAL Tennis Center:" en la línea del retiro (de
+  "Collection from"). El tema lo cambia por "Retiro en" (mismo filtro gettext_woocommerce que el del
+  carro); comprobado en Mi cuenta › Pedidos con el tema subido.
+- Comprobado también el aviso de la anulada con el tema subido (/finalizar-compra/?transbank_status=9
+  con algo en el carro).
+- Quedan como están dos giros de la traducción oficial en el correo: "Te informamos de que..." y
+  "lo que has pedido".
+
+
+12. Los cupones (T415, 2026-12-01)
+----------------------------------
+
+Decisión del usuario (2026-12-01): el cupón de socio es del 15 % y se puede sumar con un cupón
+abierto en el mismo pedido. Los dos son cupones nativos de WooCommerce (Marketing › Cupones).
+
+- Cupón de socio: porcentaje, 15. Su código NO se escribe en este repo, que es público: lo elige el
+  club, lo ve la administración en Marketing › Cupones y se lo manda solo a los socios. En
+  "Restricción de uso › Correos electrónicos permitidos" va la lista de correos de los socios,
+  separados por coma (acepta comodines como *@dominio.cl). Sin "Uso individual", para que se pueda
+  sumar.
+- Cupones abiertos: porcentaje o monto fijo, sin correos permitidos. Sin "Uso individual" si se
+  quieren sumar con el de socio; marcado, si uno no debe sumarse con nada.
+- Cuando se suman, cada porcentaje se calcula sobre el precio, no uno encima del otro: 15 % + 10 %
+  es 25 % de descuento (WooCommerce › Ajustes › General › "Calcular descuentos de cupones
+  secuencialmente", apagado; "Activa el uso de códigos de cupones", encendido).
+
+Ojo con la lista de correos:
+- WooCommerce revisa el correo que el pago ya tiene guardado: si el comprador escribió su correo
+  antes, el cupón se rechaza al aplicarlo; si lo escribe después, se rechaza al "Realizar el pedido"
+  y se saca del carrito.
+- Revisa el correo de facturación del pedido y el de la cuenta con sesión iniciada: basta con que
+  uno de los dos esté en la lista.
+- Un cupón de socio SIN correos permitidos lo puede usar cualquiera. Nunca dejar la lista vacía.
+- Si el correo no está en la lista, WooCommerce decía "Por favor, ingresa una dirección de correo
+  electrónico válida al finalizar la compra para poder utilizar el código de cupón..." (y el correo
+  sí es válido). El tema lo cambia por "Este cupón no está habilitado para tu correo. Si eres socio
+  del club y no te funciona, escríbenos a tienda@fedal.cl." (filtro gettext_woocommerce, los dos
+  textos: el de aplicar el cupón y el de pagar). Vale para cualquier cupón con lista de correos, así
+  que no dice qué correo sirve.
+- Riesgo (revisión del checkpoint B, 2026-12-01): el correo de facturación lo escribe el comprador y
+  nadie lo verifica. Quien conozca el código y el correo de un socio puede escribirlo y llevarse el
+  15 %. La otra forma era exigir sesión y mirar solo el correo de la cuenta, pero las cuentas de la
+  tienda no son las de fedal.cl: cada socio tendría que crearse otra. Decisión del usuario
+  (2026-12-01): código no público, que el club manda solo a los socios, más la lista de correos.
+  Si el código se filtra, se cambia en Marketing › Cupones y se avisa a los socios.
+
+En tienda.fedal.cl (2026-12-01): el cupón de socios publicado (15 %, sin uso individual), con
+tienda@fedal.cl como único correo permitido hasta que la administración cargue la lista de socios.
+Se creó como "socios15" y, por la decisión de arriba, se le cambió el código por uno no público.
+Comprobado con la sesión de admin (su correo es tienda@fedal.cl): el carro rebaja $750 y deja el tubo
+en $4.250. Cupones abiertos todavía no hay: los crea el club cuando los necesite (guía de uso, T421).
+
+En local, datos/semilla-local.php crea "socios15" (con socia@ejemplo.cl) y "prueba10" (abierto, 10 %).
+Son solo de la tienda local: "socios15" no sirve en tienda.fedal.cl.
+
+Las pruebas: e2e/tienda-wp-cupones.e2e.ts. El de socio rebaja 15 % con un correo de la lista y llega a
+Webpay con $4.250; con otro correo se rechaza con el aviso de arriba y el total no cambia; el abierto
+sirve con cualquier correo ($4.500), y los dos juntos dan $3.750 (25 %). Cada una llega a Webpay y anula
+ahí. Ojo en las pruebas: el cupón se revisa contra el correo que el pago ya guardó, así que hay que
+escribir el correo y esperar a que se guarde antes de aplicarlo; y vaciar el carro no saca los
+cupones.
+
+
+13. Privacidad: lo que se apagó (T416, 2026-12-01)
+--------------------------------------------------
+
+WooCommerce › Ajustes › Avanzado › Características › "Atribución del pedido": APAGADA (decisión del
+usuario). Venía encendida y cargaba el script sourcebuster, que pone cookies sbjs_* con el origen, la
+campaña y las páginas vistas de cada comprador. La política de privacidad de la tienda dice que no
+hay cookies de analítica, como fedal.cl. El blueprint la deja apagada también en local, y la prueba
+"la tienda no pone cookies de seguimiento" (e2e/tienda-wp-tema.e2e.ts) lo vigila.
+
+
+14. Respaldo y seguridad básica (T417, 2026-12-01 y 2026-12-02)
+----------------------------------------------------------------
+
+Respaldos:
+- El hosting respalda la cuenta completa una vez a la semana (cPanel › Copias de seguridad). Para
+  una tienda que vende todos los días no alcanza.
+- Diario, con Softaculous: cPanel › Softaculous › WordPress › la instalación de tienda.fedal.cl ›
+  Editar detalles. "Copias de seguridad automatizadas": Una vez al día; "Rotación": 2; "Ubicación":
+  Predeterminado (~/softaculous_backups, en la misma cuenta). Sin Backuply. Respalda los archivos y
+  la base; cada respaldo pesa unos 54 MB.
+- Softaculous guarda como máximo 3 respaldos en la cuenta y borra los locales a los 30 días. Con
+  la rotación de 2 queda lugar para uno hecho a mano: antes de hacer otro, borrar el anterior.
+- Quedan en el mismo servidor: sirven si se rompe la tienda (una actualización, un plugin, un
+  error), no si se pierde el servidor. Para eso está el respaldo semanal del hosting.
+
+Restauración de prueba (2026-12-02): un respaldo a mano (Softaculous › Respaldar), y Softaculous ›
+Respaldos › Restaurar, con directorio y base, sin "Eliminar archivos existentes". Antes y después:
+la portada, /carrito/, /tienda/ y los sitemaps iguales, los tres plugins activos, el .htaccess con
+sus reglas y la sesión del panel abierta. OJO: restaurar pisa todo lo que cambió después del
+respaldo, pedidos incluidos. Con la tienda abierta, revisar antes los pedidos del día.
+
+El panel:
+- Un solo usuario, administrador, y no se llama admin (su nombre no va aquí: el repo es público).
+- DISALLOW_FILE_EDIT sigue (sección 4): theme-editor.php y plugin-editor.php dan 403.
+- Lo que mostraba el nombre con que se entra al panel, y qué lo tapa (todo en functions.php):
+    /wp-json/wp/v2/users                     desde 1.2.0 (rest_endpoints)
+    el sitemap de usuarios                   desde 1.2.0 (wp_sitemaps_add_provider)
+    author_name y author_url de oEmbed       desde 1.2.0 (oembed_response_data)
+    ?author=1 y ?author_name=, escritos de   desde 1.2.1 (request): 404. Hasta 1.2.0 lo hacía el
+    cualquier forma (?%61uthor=1, ?+author=1  .htaccess, y PHP lee esas otras formas, que Apache
+    o en un POST), y /author/<nombre>/        no ve.
+    el dc:creator de los feeds               desde 1.2.1 (the_author): el nombre de la tienda
+  Esto es una capa más. OJO: hoy ese nombre es fácil de adivinar igual. Lo que protege de verdad es
+  una clave larga, Loginizer y cPGuard. Si algún día se cambia el administrador, el nombre nuevo no
+  debe salir de nada público (ni del tema ni del repo), y en su perfil, "Mostrar este nombre
+  públicamente como" va "FEDAL Tennis Center".
+
+Intentos de inicio de sesión:
+- Loginizer 2.1.4 (gratis), instalado desde wp-admin › Plugins › Agregar plugin. Con sus valores
+  por defecto: 3 intentos y 15 minutos de bloqueo; después de 5 bloqueos, 24 horas; la cuenta de
+  intentos se reinicia a las 24 horas. Cubre wp-login.php, xmlrpc.php y el ingreso de Mi cuenta. El
+  aviso de bloqueo viene en es_CL como "Has superado al máximo de intentos de acceso"; el tema
+  (1.2.1, gettext_loginizer) lo cambia por "Superaste el máximo de intentos de acceso. Vuelve a
+  intentarlo en 15 minuto(s)".
+- Lo que ya pone el hosting: cPGuard manda a un reCAPTCHA los POST a wp-login.php que no vienen de
+  un navegador (curl recibe un 307 a recaptcha.cloud), y xmlrpc.php responde 301 a 127.0.0.1.
+- En local, el blueprint instala y activa Loginizer.
+
+Privacidad:
+- Ajustes › Comentarios › "Mostrar avatares": APAGADO. Gravatar recibía la IP de quien tiene
+  sesión (sección 8). El blueprint también lo apaga (show_avatars).
+- Borrados Akismet y Hello Dolly, que vienen con WordPress. Quedan WooCommerce, Transbank Webpay y
+  Loginizer.
+
+PHP: cPanel › Seleccionar Versión PHP › Opciones › display_errors: APAGADO (venía encendido: un
+error de PHP mostraba al visitante rutas del servidor). Es un ajuste de la cuenta: rige para
+fedal.cl, qa.fedal.cl y tienda.fedal.cl. log_errors también está apagado: para investigar un
+error, se enciende un rato.
+
+.htaccess (sección 3), nuevo en el servidor el 2026-12-02: la redirección a HTTPS con el nombre
+escrito y un 403 fijo en español ("Página no disponible", con un enlace a la tienda). El 403 del
+servidor pasaba por WordPress, que igual armaba la página pedida y a veces cambiaba el código por
+404. Después se guardaron los enlaces permanentes (Ajustes › Enlaces permanentes › Guardar cambios)
+y WordPress no tocó nuestras reglas. HSTS no va en el .htaccess: el servidor ya lo manda
+(max-age=63072000; includeSubdomains).
+
+El tema 1.2.1 y este .htaccess quedaron en el servidor el 2026-12-02, en ese orden: mientras el
+tema no cortaba el archivo de autor, lo hacía el .htaccess anterior. Comprobado con curl ese día:
+
+  http://tienda.fedal.cl/carrito/                        301 a https://tienda.fedal.cl/carrito/
+  lo mismo con "Host: tienda.fedal.cl:80"                301 a https://tienda.fedal.cl/carrito/
+  https://fedal.cl/tienda.fedal.cl/wp-includes/...       403 "Página no disponible"
+  https://tienda.fedal.cl/.htaccess, /wp-content/uploads/  403, el mismo cuerpo
+  https://tienda.fedal.cl/wp-config.php                  406 (ModSecurity)
+  /?author=1, /?%61uthor=1, /?author_name=..., /author/x/  404, sin redirigir
+  /tienda/feed/                                          dc:creator "Tienda FEDAL Tennis Center"
+  /wp-json/wp/v2/users                                   404; con sesión y nonce, 200
+  /wp-json/wp/v2/pages?author=1                          200 (la API sí filtra por autor)
+  wp-admin › Páginas filtradas por autor                 igual que antes
+  la portada, /carrito/, /tienda/                        igual que antes
+  fedal.cl y qa.fedal.cl                                 igual que antes
+
+Las pruebas: e2e/tienda-wp-seguridad.e2e.ts (la API sin usuarios; el sitemap, oEmbed y el feed sin
+el nombre; sin archivo de autor, se escriba como se escriba; el panel sin Gravatar; el bloqueo,
+con su aviso corregido, después de varios intentos fallidos). Lo del .htaccess no
+corre en Playground, que no usa Apache: se comprueba con curl, como arriba.
+
+
+15. Velocidad en el teléfono (T418, 2026-12-02)
+-----------------------------------------------
+
+Medido con PageSpeed Insights, en "Celulares" (Moto G Power emulado, 4G lenta, Lighthouse 13.6.0),
+contra tienda.fedal.cl. La API pública sin clave tenía la cuota del día agotada, así que se usó
+pagespeed.web.dev en el navegador.
+
+Cómo medir mientras la tienda está en "Próximamente": WooCommerce › Ajustes › Visibilidad del sitio
+› "Comparte tu sitio con un enlace privado", encenderlo y guardar. Se mide el enlace que muestra ese
+mismo ajuste (lleva ?woo-share=), y al terminar se apaga y se guarda. OJO: el informe de PageSpeed
+muestra la URL medida con la clave; por eso se apaga al terminar. Comprobado con curl: ya apagado,
+la clave muestra "Próximamente", con ?woo-share= y con la cookie.
+
+                                     LCP              FCP     TBT    CLS     Speed Index   Nota
+  Portada (2 corridas)               1,8 y 1,8 s      1,5 s   0 ms   0,001   3,6 y 3,5 s   98
+  Ficha de la zapatilla de prueba    2,1 s, 3 veces   1,5 s   0 ms   0,009   4,2 a 4,3 s   96
+  "Próximamente", lo que hoy ve      1,1 s            1,1 s   0 ms   0,019   2,8 s         100
+  un visitante
+
+Las dos quedan bajo 2,5 s (criterio 11), así que no se instaló caché de páginas ni se cambió nada.
+
+El carro, el pago y Mi cuenta no salen de caché: no hay caché de páginas (ni plugin ni en el
+servidor, que es Apache sin nada delante), y WooCommerce manda en las tres "Cache-Control: no-cache,
+must-revalidate, max-age=0, private". La portada y la ficha salen con max-age=0.
+
+Para T420, con las fotos reales, hay que volver a medir la ficha:
+- Hoy el LCP de la ficha es la imagen del producto, que es la de relleno
+  (woocommerce-placeholder-600x600.webp). El desglose: respuesta del servidor 180 ms, espera antes
+  de pedir la imagen 830 ms, descarga 840 ms y espera para pintarla 970 ms. Una foto real pesa más
+  que la de relleno.
+- Si pasa de 2,5 s, lo primero es que las fotos pesen menos. Se pueden subir ya en WebP, porque
+  WordPress genera los tamaños chicos en el mismo formato (así salió el de 600 px de la imagen de
+  relleno), o el tema puede convertir los JPEG al subirlos con el filtro image_editor_output_format.
+- PageSpeed sugiere además: CSS y JS que bloquean el primer pintado (ahorro estimado de 610 a
+  900 ms), imágenes sin width ni height y 11 KiB de CSS sin usar. Nada de eso hizo falta.
+- Si algún día se agrega un plugin de caché de páginas, hay que vaciarlo al apagar "Próximamente"
+  (si no, sigue mostrando la página guardada) y volver a revisar que el carro, el pago y Mi cuenta
+  salgan con "private".
