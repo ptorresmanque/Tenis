@@ -665,15 +665,20 @@ servidor pasaba por WordPress, que igual armaba la página pedida y a veces camb
 y WordPress no tocó nuestras reglas. HSTS no va en el .htaccess: el servidor ya lo manda
 (max-age=63072000; includeSubdomains).
 
-Comprobado con curl el 2026-12-02, antes y después de la restauración:
+El tema 1.2.1 y este .htaccess quedaron en el servidor el 2026-12-02, en ese orden: mientras el
+tema no cortaba el archivo de autor, lo hacía el .htaccess anterior. Comprobado con curl ese día:
 
   http://tienda.fedal.cl/carrito/                        301 a https://tienda.fedal.cl/carrito/
   lo mismo con "Host: tienda.fedal.cl:80"                301 a https://tienda.fedal.cl/carrito/
-  https://fedal.cl/tienda.fedal.cl/wp-includes/...       403
-  https://tienda.fedal.cl/.htaccess                      403
+  https://fedal.cl/tienda.fedal.cl/wp-includes/...       403 "Página no disponible"
+  https://tienda.fedal.cl/.htaccess, /wp-content/uploads/  403, el mismo cuerpo
   https://tienda.fedal.cl/wp-config.php                  406 (ModSecurity)
-  https://tienda.fedal.cl/wp-admin/edit.php?author=1     302 al inicio de sesión (el panel sí)
-  la portada, /carrito/, /tienda/, wp-admin              igual que antes
+  /?author=1, /?%61uthor=1, /?author_name=..., /author/x/  404, sin redirigir
+  /tienda/feed/                                          dc:creator "Tienda FEDAL Tennis Center"
+  /wp-json/wp/v2/users                                   404; con sesión y nonce, 200
+  /wp-json/wp/v2/pages?author=1                          200 (la API sí filtra por autor)
+  wp-admin › Páginas filtradas por autor                 igual que antes
+  la portada, /carrito/, /tienda/                        igual que antes
   fedal.cl y qa.fedal.cl                                 igual que antes
 
 Las pruebas: e2e/tienda-wp-seguridad.e2e.ts (la API sin usuarios; el sitemap, oEmbed y el feed sin
