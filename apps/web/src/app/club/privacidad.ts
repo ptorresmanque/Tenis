@@ -9,8 +9,23 @@ interface Tratamiento {
 }
 
 /**
- * La política de privacidad del club (D9), con lo que exige el art. 14 ter de la
- * Ley 21.719.
+ * La política de privacidad del club (D9).
+ *
+ * **Rige la Ley 19.628.** La versión 1.3 daba por vigente la Ley 21.719 desde el
+ * 1-12-2026, pero la Ley 21.855 (D.O. 23-11-2026, artículo único N° 2) la postergó
+ * al 15-10-2027. Hasta esa fecha, los derechos son los del art. 12 de la Ley 19.628
+ * (información, modificación, eliminación y bloqueo, gratuitos) y el retiro del
+ * consentimiento del art. 4; la respuesta se da en 2 días hábiles y, si no llega, se
+ * recurre al juez de letras en lo civil del domicilio del responsable (art. 16). La
+ * oposición, la portabilidad y la revisión por una persona son un compromiso del
+ * club, no un derecho legal.
+ *
+ * **Antes del 15-10-2027 hay que volver a la Ley 21.719** y publicar una versión
+ * nueva: el contenido mínimo del art. 14 ter; los derechos de acceso,
+ * rectificación, supresión, oposición y portabilidad; la respuesta en 30 días
+ * corridos, prorrogables una vez por otros 30; el reclamo ante la Agencia de
+ * Protección de Datos Personales; y, si el club los designa, el encargado de
+ * prevención o el delegado de protección de datos.
  *
  * **El texto es fijo, a propósito.** Es un documento con versión y fecha: los datos
  * del responsable no salen de la configuración del club, como los del pie, porque
@@ -19,7 +34,8 @@ interface Tratamiento {
  * guarda o con quién se comparte, cambia esta página.
  *
  * Lo redactó Claude a partir del código y lo aprueba el club; el borrador con lo que
- * conviene que revise un abogado está en tasks/politica-privacidad-borrador.md.
+ * conviene que revise un abogado está en tasks/politica-privacidad-borrador.md (sin
+ * versionar; quedó en la versión 1.2, cuando se daba por vigente la Ley 21.719).
  */
 @Component({
   selector: 'app-privacidad',
@@ -46,9 +62,6 @@ interface Tratamiento {
           <strong>Correo para todo lo relacionado con tus datos:</strong>
           <a [href]="'mailto:' + correo" class="underline">{{ correo }}</a
           >.
-        </li>
-        <li>
-          El club no ha designado un encargado de prevención ni un delegado de protección de datos.
         </li>
       </ul>
 
@@ -132,7 +145,7 @@ interface Tratamiento {
         </li>
         <li>
           El sistema no deja pasar de los cupos del club: reservas por día, reservas en horario
-          punta por semana y reservas con invitados por mes.
+          prime por semana y reservas con invitados por mes.
         </li>
       </ul>
       <p class="mt-3">
@@ -158,7 +171,7 @@ interface Tratamiento {
           servidores en Chile.
         </li>
         <li>
-          <strong>Google (Estados Unidos), solo si eliges "Entrar con Google":</strong>
+          <strong>Google (Estados Unidos), solo si eliges «Entrar con Google»:</strong>
           recibe tu solicitud de ingreso y nos devuelve tu nombre y tu correo verificado. Como
           Google está en Estados Unidos, es una transferencia internacional: ocurre solo porque tú
           eliges esa forma de entrar, y siempre puedes usar tu correo y una contraseña en su lugar.
@@ -171,10 +184,10 @@ interface Tratamiento {
           usa la versión de YouTube que no instala cookies hasta que reproduces el video.
         </li>
         <li>
-          <strong>OpenStreetMap (Reino Unido), en la página "El club":</strong> el mapa con la
+          <strong>OpenStreetMap (Reino Unido), en la página «El club»:</strong> el mapa con la
           ubicación del club se carga desde OpenStreetMap, así que tu navegador le pide las imágenes
           del mapa y, con eso, ve tu dirección IP. No le enviamos ningún dato tuyo. Los botones
-          "Cómo llegar" abren Google Maps o Waze (Google, Estados Unidos) solo si los aprietas.
+          «Cómo llegar» abren Google Maps o Waze (Google, Estados Unidos) solo si los aprietas.
         </li>
         <li>
           <strong>Público en el sitio:</strong> los resultados, cuadros, ranking, fotos y
@@ -211,34 +224,49 @@ interface Tratamiento {
       </ul>
 
       <h2 class="titular mt-10 text-3xl sm:text-4xl">8. Tus derechos</h2>
-      <p class="mt-3">Puedes pedirnos en cualquier momento:</p>
+      <p class="mt-3">
+        La Ley 19.628, sobre protección de la vida privada, te da derecho, gratis y en cualquier
+        momento, a:
+      </p>
       <ul class="mt-3 grid list-disc gap-1 ps-5">
-        <li><strong>Acceso:</strong> saber qué datos tuyos tenemos.</li>
         <li>
-          <strong>Rectificación:</strong> corregir los que estén equivocados o desactualizados.
+          <strong>Información:</strong> saber qué datos tuyos tenemos, de dónde salieron, para qué
+          los guardamos y con quién los compartimos.
         </li>
-        <li><strong>Supresión:</strong> que borremos los que ya no tienen por qué estar.</li>
-        <li><strong>Oposición:</strong> que dejemos de tratarlos para algún fin.</li>
         <li>
-          <strong>Portabilidad:</strong> recibirlos en un formato que puedas llevar a otro lado.
+          <strong>Modificación:</strong> corregir los que estén equivocados o desactualizados, y
+          completar los que falten.
         </li>
-        <li><strong>Revisión por una persona</strong> de una decisión automatizada (sección 3).</li>
+        <li>
+          <strong>Eliminación:</strong> que borremos los que no tenemos por qué guardar o que ya
+          cumplieron su plazo, y también los que nos diste si ya no quieres seguir en nuestros
+          registros. Los pagos y sus comprobantes los guardamos los 6 años que exige la ley
+          tributaria (sección 6).
+        </li>
+        <li><strong>Bloqueo:</strong> que dejemos de usarlos por un tiempo, sin borrarlos.</li>
         <li>
           <strong>Retirar tu consentimiento</strong> para la publicación en torneos. Desde ese
           momento retiramos tus fotos y dejamos de publicar tus transmisiones; los resultados ya
           publicados se mantienen como parte del registro del torneo.
         </li>
       </ul>
+      <p class="mt-3">Además, aunque la ley no nos obliga, puedes pedirnos:</p>
+      <ul class="mt-3 grid list-disc gap-1 ps-5">
+        <li><strong>Oposición:</strong> que dejemos de tratar tus datos para algún fin.</li>
+        <li>
+          <strong>Portabilidad:</strong> recibirlos en un formato que puedas llevar a otro lado.
+        </li>
+        <li><strong>Revisión por una persona</strong> de una decisión automatizada (sección 3).</li>
+      </ul>
       <p class="mt-3">
         <strong>Cómo:</strong> escríbenos a
         <a [href]="'mailto:' + correo" class="underline">{{ correo }}</a> desde el correo asociado a
-        tu cuenta, o identificándote, y cuéntanos qué necesitas. Te respondemos dentro de 30 días
-        corridos, plazo que podemos extender una sola vez por otros 30 si el caso lo requiere,
-        avisándote.
+        tu cuenta, o identificándote, y cuéntanos qué necesitas. Te respondemos dentro de 2 días
+        hábiles.
       </p>
       <p class="mt-3">
-        Si no te respondemos a tiempo o rechazamos tu solicitud, puedes reclamar ante la Agencia de
-        Protección de Datos Personales.
+        Si no te respondemos en ese plazo o rechazamos tu solicitud, puedes recurrir al juez de
+        letras en lo civil de Temuco, donde el club tiene su domicilio.
       </p>
 
       <h2 class="titular mt-10 text-3xl sm:text-4xl">9. Cambios a esta política</h2>
@@ -251,8 +279,8 @@ interface Tratamiento {
 })
 export class Privacidad {
   /** Cambiar el texto es subir la versión y la fecha. */
-  protected readonly version = '1.3';
-  protected readonly vigenteDesde = '1 de noviembre de 2026';
+  protected readonly version = '1.4';
+  protected readonly vigenteDesde = '1 de diciembre de 2026';
   protected readonly correo = 'contacto@fedal.cl';
 
   protected readonly tratamientos: Tratamiento[] = [
@@ -273,6 +301,16 @@ export class Privacidad {
         'historial de cambios de tu ficha.',
       paraQue: 'Administrar tu membresía y cobrar las cuotas.',
       base: 'Contrato, y la ley tributaria para los registros contables.',
+    },
+    {
+      cuando: 'Eres socio: el cupón de la tienda en línea',
+      datos: 'Tu correo.',
+      paraQue:
+        'Darte el descuento del cupón de socio en la tienda en línea del club (tienda.fedal.cl), ' +
+        'que también es de Fedal SpA. La tienda tiene la lista de correos de los socios, y el ' +
+        'cupón funciona solo si el correo de tu compra está en esa lista. Los datos de lo que ' +
+        'compras ahí se rigen por la política de privacidad de la tienda.',
+      base: 'Contrato (tu membresía).',
     },
     {
       cuando: 'Reservas una cancha',
@@ -349,6 +387,7 @@ export class Privacidad {
 
   protected readonly plazos: [string, string][] = [
     ['Cuenta de un socio activo', 'Mientras seas socio.'],
+    ['Correo en la lista de socios de la tienda en línea', 'Mientras seas socio.'],
     [
       'Cuenta de ex socios y cuentas sin uso',
       '2 años desde tu última actividad (último ingreso o reserva). Después se eliminan o se anonimizan.',
