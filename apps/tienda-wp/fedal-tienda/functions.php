@@ -177,7 +177,7 @@ add_filter(
 
 /*
  * /wp-json/wp/v2/users le mostraba a cualquiera el nombre con que se entra al panel (T417). Quien
- * puede ver la lista de usuarios en el panel la sigue viendo por la API, que el editor usa.
+ * puede ver la lista de usuarios en el panel la sigue viendo por la API, que usa el editor de bloques.
  */
 add_filter(
 	'rest_endpoints',
@@ -191,7 +191,8 @@ add_filter(
 
 /*
  * El sitemap de usuarios y el author_url de oEmbed llevaban a /author/<nombre con que se entra al
- * panel>/ (T417). La tienda no publica por autor: se sacan los dos.
+ * panel>/, y author_name lo trae tal cual si no se cambió el nombre visible (T417). La tienda no
+ * publica por autor: se sacan los tres.
  */
 add_filter(
 	'wp_sitemaps_add_provider',
@@ -205,4 +206,35 @@ add_filter(
 		unset( $datos['author_name'], $datos['author_url'] );
 		return $datos;
 	}
+);
+
+/*
+ * Sin archivo de autor para el público (T417): ?author=1 redirigía a /author/<nombre con que se
+ * entra al panel>/, y ?author_name= daba 200 o 404 según existiera. Se corta aquí y no en el
+ * .htaccess porque PHP también lee ?%61uthor=1, ?+author=1 y author=1 en un POST. El panel sí
+ * filtra sus listas por autor, y la API lee la variable por su cuenta.
+ */
+add_filter(
+	'request',
+	static function ( $variables ) {
+		if ( ! is_admin() && ( isset( $variables['author'] ) || isset( $variables['author_name'] ) ) ) {
+			unset( $variables['author'], $variables['author_name'] );
+			$variables['error'] = '404';
+		}
+		return $variables;
+	}
+);
+
+// El dc:creator de los feeds es el nombre visible del usuario, que de partida es el de entrar al panel.
+add_filter( 'the_author', static fn ( $autor ) => is_feed() ? get_bloginfo( 'name' ) : $autor );
+
+// El aviso de bloqueo de Loginizer en es_CL dice "Has superado al máximo de intentos". También lo ve
+// un cliente que se equivoca de clave en Mi cuenta. Loginizer le suma " 15 minuto(s)".
+add_filter(
+	'gettext_loginizer',
+	static fn ( $traduccion, $texto ) => 'You have exceeded maximum login retries<br /> Please try after' === $texto
+		? 'Superaste el máximo de intentos de acceso.<br /> Vuelve a intentarlo en'
+		: $traduccion,
+	10,
+	2
 );

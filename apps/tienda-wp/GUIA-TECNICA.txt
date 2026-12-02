@@ -89,12 +89,12 @@ Comprobado con curl el 2026-12-01:
 OJO (T417, 2026-12-01): estas reglas se perdieron en el servidor, y con ellas las de Softaculous.
 Un comentario del archivo nombraba la marca de inicio del bloque de WordPress, y WordPress busca
 esa marca como texto en cualquier línea: al reescribir su bloque (probablemente al activar
-WooCommerce), tomó desde ese comentario y borró todo lo que seguía. Desde entonces, por http las
-páginas internas
-respondían 200 sin pasar a HTTPS, y fedal.cl/tienda.fedal.cl/wp-includes/... servía archivos de
-la tienda. El archivo ya no nombra la marca, y apps/tienda-wp/htaccess.test.mjs (en npm test)
-falla si vuelve a nombrarla. Lo de Softaculous no se repuso: el servidor ya comprime (gzip), pone
-el caché solo y su ModSecurity bloquea wp-config.php (406).
+WooCommerce), tomó desde ese comentario y borró todo lo que seguía. Desde entonces, por HTTP las
+páginas internas respondían 200 sin pasar a HTTPS, y fedal.cl/tienda.fedal.cl/wp-includes/...
+servía archivos de la tienda. El archivo ya no nombra la marca, y apps/tienda-wp/htaccess.test.mjs
+(en npm test) falla si vuelve a nombrarla. Lo de Softaculous no se repuso: el servidor ya comprime
+(gzip), manda por su cuenta los encabezados de caché, no sirve los .ht* (403) y su ModSecurity
+bloquea wp-config.php (406).
 
 
 4. WordPress y WooCommerce (T407, 2026-12-01)
@@ -612,7 +612,7 @@ Respaldos:
 - Softaculous guarda como máximo 3 respaldos en la cuenta y borra los locales a los 30 días. Con
   la rotación de 2 queda lugar para uno hecho a mano: antes de hacer otro, borrar el anterior.
 - Quedan en el mismo servidor: sirven si se rompe la tienda (una actualización, un plugin, un
-  error), no si se pierde el servidor. Para eso está el semanal del hosting.
+  error), no si se pierde el servidor. Para eso está el respaldo semanal del hosting.
 
 Restauración de prueba (2026-12-02): un respaldo a mano (Softaculous › Respaldar), y Softaculous ›
 Respaldos › Restaurar, con directorio y base, sin "Eliminar archivos existentes". Antes y después:
@@ -623,20 +623,26 @@ respaldo, pedidos incluidos. Con la tienda abierta, revisar antes los pedidos de
 El panel:
 - Un solo usuario, administrador, y no se llama admin (su nombre no va aquí: el repo es público).
 - DISALLOW_FILE_EDIT sigue (sección 4): theme-editor.php y plugin-editor.php dan 403.
-- Lo que mostraba el nombre con que se entra al panel, y qué lo tapa:
-    /wp-json/wp/v2/users                     el tema, desde 1.2.0 (rest_endpoints)
-    el sitemap de usuarios                   el tema, desde 1.2.0 (wp_sitemaps_add_provider)
-    author_name y author_url de oEmbed       el tema, desde 1.2.0 (oembed_response_data)
-    ?author=1 y /author/<nombre>/            el .htaccess (403)
-  El tema 1.2.0 se subió el 2026-12-02 (sección 8, "Cargar tema"). Comprobado: /wp-json/wp/v2/users
-  da 404, /wp-sitemap.xml no lista usuarios y oEmbed no trae author_name ni author_url.
-  Esto solo ayuda. Lo que protege de verdad es una clave larga, y lo que sigue.
+- Lo que mostraba el nombre con que se entra al panel, y qué lo tapa (todo en functions.php):
+    /wp-json/wp/v2/users                     desde 1.2.0 (rest_endpoints)
+    el sitemap de usuarios                   desde 1.2.0 (wp_sitemaps_add_provider)
+    author_name y author_url de oEmbed       desde 1.2.0 (oembed_response_data)
+    ?author=1 y ?author_name=, escritos de   desde 1.2.1 (request): 404. Hasta 1.2.0 lo hacía el
+    cualquier forma (?%61uthor=1, ?+author=1  .htaccess, y PHP lee esas otras formas, que Apache
+    o en un POST), y /author/<nombre>/        no ve.
+    el dc:creator de los feeds               desde 1.2.1 (the_author): el nombre de la tienda
+  Esto es una capa más. OJO: hoy ese nombre es fácil de adivinar igual. Lo que protege de verdad es
+  una clave larga, Loginizer y cPGuard. Si algún día se cambia el administrador, el nombre nuevo no
+  debe salir de nada público (ni del tema ni del repo), y en su perfil, "Mostrar este nombre
+  públicamente como" va "FEDAL Tennis Center".
 
 Intentos de inicio de sesión:
-- Loginizer 2.1.4 (gratis), de wp-admin › Plugins › Agregar plugin. Con sus valores por defecto:
-  3 intentos y 15 minutos de bloqueo; después de 5 bloqueos, 24 horas; la cuenta de intentos se
-  reinicia a las 24 horas. Cubre wp-login.php y xmlrpc.php. El aviso dice "Has superado al máximo
-  de intentos de acceso. Vuelve a intentarlo después de 15 minuto(s)" (así viene en es_CL).
+- Loginizer 2.1.4 (gratis), instalado desde wp-admin › Plugins › Agregar plugin. Con sus valores
+  por defecto: 3 intentos y 15 minutos de bloqueo; después de 5 bloqueos, 24 horas; la cuenta de
+  intentos se reinicia a las 24 horas. Cubre wp-login.php, xmlrpc.php y el ingreso de Mi cuenta. El
+  aviso de bloqueo viene en es_CL como "Has superado al máximo de intentos de acceso"; el tema
+  (1.2.1, gettext_loginizer) lo cambia por "Superaste el máximo de intentos de acceso. Vuelve a
+  intentarlo en 15 minuto(s)".
 - Lo que ya pone el hosting: cPGuard manda a un reCAPTCHA los POST a wp-login.php que no vienen de
   un navegador (curl recibe un 307 a recaptcha.cloud), y xmlrpc.php responde 301 a 127.0.0.1.
 - En local, el blueprint instala y activa Loginizer.
@@ -648,27 +654,29 @@ Privacidad:
   Loginizer.
 
 PHP: cPanel › Seleccionar Versión PHP › Opciones › display_errors: APAGADO (venía encendido: un
-error de PHP mostraba al visitante rutas del servidor). Es de la cuenta, y los tres dominios usan
-la configuración de la cuenta. log_errors también está apagado: para investigar un error, se
-enciende un rato.
+error de PHP mostraba al visitante rutas del servidor). Es un ajuste de la cuenta: rige para
+fedal.cl, qa.fedal.cl y tienda.fedal.cl. log_errors también está apagado: para investigar un
+error, se enciende un rato.
 
 .htaccess (sección 3), nuevo en el servidor el 2026-12-02: la redirección a HTTPS con el nombre
-escrito, ?author= y /author/ con 403, y "ErrorDocument 403 default". Este último porque el 403 del
-servidor pasaba por WordPress, que igual dibujaba la página pedida, y en /author/ un nombre que no
-existe daba 404 y el que sí, 403. Después se guardaron los enlaces permanentes (Ajustes › Enlaces
-permanentes › Guardar cambios) y WordPress no tocó nuestras reglas. HSTS no va en el .htaccess: el
-servidor ya lo manda (max-age=63072000; includeSubdomains).
+escrito y un 403 fijo en español ("Página no disponible", con un enlace a la tienda). El 403 del
+servidor pasaba por WordPress, que igual armaba la página pedida y a veces cambiaba el código por
+404. Después se guardaron los enlaces permanentes (Ajustes › Enlaces permanentes › Guardar cambios)
+y WordPress no tocó nuestras reglas. HSTS no va en el .htaccess: el servidor ya lo manda
+(max-age=63072000; includeSubdomains).
 
 Comprobado con curl el 2026-12-02, antes y después de la restauración:
 
   http://tienda.fedal.cl/carrito/                        301 a https://tienda.fedal.cl/carrito/
   lo mismo con "Host: tienda.fedal.cl:80"                301 a https://tienda.fedal.cl/carrito/
   https://fedal.cl/tienda.fedal.cl/wp-includes/...       403
-  https://tienda.fedal.cl/?author=1, /author/x/          403, el mismo mensaje simple
+  https://tienda.fedal.cl/.htaccess                      403
+  https://tienda.fedal.cl/wp-config.php                  406 (ModSecurity)
   https://tienda.fedal.cl/wp-admin/edit.php?author=1     302 al inicio de sesión (el panel sí)
   la portada, /carrito/, /tienda/, wp-admin              igual que antes
   fedal.cl y qa.fedal.cl                                 igual que antes
 
-Las pruebas: e2e/tienda-wp-seguridad.e2e.ts (la API sin usuarios, el sitemap y oEmbed sin el
-autor, el panel sin Gravatar, el bloqueo después de varios intentos fallidos). Lo del .htaccess no
+Las pruebas: e2e/tienda-wp-seguridad.e2e.ts (la API sin usuarios; el sitemap, oEmbed y el feed sin
+el nombre; sin archivo de autor, se escriba como se escriba; el panel sin Gravatar; el bloqueo,
+con su aviso corregido, después de varios intentos fallidos). Lo del .htaccess no
 corre en Playground, que no usa Apache: se comprueba con curl, como arriba.

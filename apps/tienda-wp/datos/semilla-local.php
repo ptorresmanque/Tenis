@@ -130,9 +130,9 @@ update_option(
 	)
 );
 
-// WooCommerce guarda en caché cuántos métodos de envío hay, y crear uno por código no la renueva.
-// Si algo la calculó antes de esta semilla, queda en cero y el pago esconde "Enviar / Retiro en el
-// club" (pasó al sumar Loginizer, T417).
+// WooCommerce guarda en caché cuántos métodos de envío hay. Agregar el despacho a la zona la renueva,
+// pero guardar los ajustes del retiro con update_option no: si algo la calculó antes de esta semilla,
+// el pago cree que no hay métodos y esconde "Enviar / Retiro en el club" (pasó al sumar Loginizer, T417).
 WC_Cache_Helper::get_transient_version( 'shipping', true );
 
 // Cupones (T415). El de socio: 15 %, solo con un correo de la lista (en tienda.fedal.cl la lista la

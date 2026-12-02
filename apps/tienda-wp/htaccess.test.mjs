@@ -1,7 +1,7 @@
 // T417. WordPress reescribe su bloque del .htaccess (insert_with_markers) buscando su marca de
 // inicio como texto en CUALQUIER línea. Hasta el 2026-12-01, un comentario de htaccess.tienda la
-// nombraba: WordPress tomó desde ese comentario como su bloque y borró en el servidor todas las
-// reglas que venían después (HTTPS y "solo con su nombre").
+// nombraba: WordPress tomó como su bloque todo lo que venía desde ese comentario y borró en el
+// servidor las reglas que seguían (HTTPS y "solo con su nombre").
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

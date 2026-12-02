@@ -2,8 +2,8 @@
 # copia a mano por el administrador de archivos de cPanel: nada lo despliega solo.
 #
 # Estas reglas van al comienzo del archivo; WordPress agrega su bloque después. OJO: WordPress
-# encuentra su bloque buscando su marca de inicio como texto en cualquier línea, así que este
-# archivo no puede escribirla, ni siquiera en un comentario: si la escribe, WordPress borra todo
+# encuentra su bloque buscando sus marcas como texto en cualquier línea, así que este archivo no
+# puede escribir ninguna de las dos, ni siquiera en un comentario: si lo hace, WordPress borra todo
 # lo que sigue (pasó el 2026-12-01; lo vigila htaccess.test.mjs).
 #
 # El servidor no deja document roots fuera de public_html, así que esta carpeta hereda el
@@ -31,18 +31,13 @@ RewriteCond %{HTTPS} !=on
 RewriteCond %{REQUEST_URI} !^/\.well-known/
 RewriteRule ^ https://tienda.fedal.cl%{REQUEST_URI} [R=301,L]
 
-# Que nadie averigüe con qué nombre se entra al panel: ?author=1 lleva a /author/<ese nombre>/.
-# El panel sí usa ?author= para filtrar sus listas.
-RewriteCond %{QUERY_STRING} (^|&)author= [NC]
-RewriteCond %{REQUEST_URI} !^/wp-admin/
-RewriteRule ^ - [F]
-RewriteRule ^author/ - [F]
+# El 403 del servidor pasaba por WordPress, que igual armaba la página pedida y a veces cambiaba
+# el código por 404. Con un mensaje fijo, todo 403 responde lo mismo y en español. Las tildes van
+# como entidades porque Apache manda estos mensajes en iso-8859-1. (El archivo de autor, que
+# delataba el nombre con que se entra al panel, lo corta el tema, en functions.php.)
+ErrorDocument 403 "<!DOCTYPE html><html lang='es-CL'><title>P&aacute;gina no disponible</title><h1>P&aacute;gina no disponible</h1><p><a href='https://tienda.fedal.cl/'>Volver a la tienda de FEDAL Tennis Center</a></p></html>"
 
-# El 403 del servidor pasaba por WordPress, que igual dibujaba la página pedida: en /author/ daba
-# 404 con un nombre que no existe y 403 con el que sí, y así se podía adivinar. Con el mensaje
-# simple de Apache, todo 403 responde lo mismo.
-ErrorDocument 403 default
-
-# Lo que Softaculous puso aquí al instalar (compresión, caché, bloquear wp-config.php) se perdió
-# el 2026-12-01 y no hace falta: el servidor ya comprime, pone el caché y su ModSecurity bloquea
-# wp-config.php. Ver GUIA-TECNICA.txt, sección 3.
+# Lo que Softaculous puso aquí al instalar (compresión, encabezados de caché y bloqueo de
+# wp-config.php y .ht*) se perdió el 2026-12-01 y no hace falta: el servidor ya comprime, manda los
+# encabezados de caché, no sirve los .ht* y su ModSecurity bloquea wp-config.php. Ver
+# GUIA-TECNICA.txt, sección 3.
