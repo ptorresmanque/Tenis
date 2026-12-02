@@ -62,7 +62,8 @@ const LARGO_HORARIO = 120;
 
 /**
  * Un lugar del club —la tienda, la cafetería o el gimnasio— como información para la
- * portada y «El club» (T184, T236). El sitio no vende nada: eso es la Etapa 2.
+ * portada y «El club» (T184, T236). El sitio no vende nada: se vende en la tienda en línea,
+ * tienda.fedal.cl (T419).
  *
  * **Un componente para los tres lugares**: el lugar llega como input, desde su panel en la
  * pestaña «Servicios» (T290), y lo que cambia de uno a otro son sus columnas. El gimnasio suma el cupo de una clase grupal

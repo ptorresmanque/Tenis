@@ -264,18 +264,15 @@ import { EnlaceTelefonoPipe, TelefonoPipe } from '../core/telefono';
             Reservas
           </h2>
           <ul class="mt-3 grid gap-2 text-sm text-on-campo/80">
+            <!-- Sin la tienda en línea (T419): es otro sitio y no va bajo «Reservas». -->
             @for (item of navegacion(); track item.ruta) {
-              <li>
-                @if (item.externo) {
-                  <a [href]="item.ruta" class="hover:text-on-campo hover:underline">
-                    {{ item.etiqueta }}
-                  </a>
-                } @else {
+              @if (!item.externo) {
+                <li>
                   <a [routerLink]="item.ruta" class="hover:text-on-campo hover:underline">
                     {{ item.etiqueta }}
                   </a>
-                }
-              </li>
+                </li>
+              }
             }
           </ul>
         </nav>

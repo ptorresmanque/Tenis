@@ -739,7 +739,7 @@ describe('Inicio', () => {
       await montar([]);
       const seccion = elemento().querySelector('[aria-labelledby="tienda-en-linea"]');
       const enlace = [...(seccion?.querySelectorAll<HTMLAnchorElement>('a') ?? [])].find(
-        (a) => a.textContent?.trim() === 'Ir a la tienda',
+        (a) => a.textContent?.trim() === 'Ver los productos',
       );
 
       expect(seccion?.querySelector('h2')?.textContent?.trim()).toBe('Tienda en línea');

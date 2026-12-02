@@ -625,10 +625,12 @@ import { publicarElClub } from '../seo/datos-estructurados';
     <section class="mt-16 aparece-al-pasar" aria-labelledby="tienda-en-linea">
       <h2 id="tienda-en-linea" class="titular text-5xl sm:text-6xl">Tienda en línea</h2>
       <p class="mt-4 max-w-prose text-lg">
-        Raquetas, zapatillas, ropa, pelotas, cuerdas y accesorios. Compra en línea y retira en el
-        club.
+        Compra zapatillas, raquetas, ropa, pelotas, cuerdas y accesorios. Retíralos en el club o
+        pide el despacho por Starken, que pagas al recibir.
       </p>
-      <a matButton="filled" [href]="TIENDA_EN_LINEA" class="mt-6">Ir a la tienda</a>
+      <!-- Lo que se hace al llegar, como «Reservar» (P3): «Ir a la tienda» se podía leer como el
+           local, que es la tarjeta de abajo. -->
+      <a matButton="filled" [href]="TIENDA_EN_LINEA" class="mt-6">Ver los productos</a>
     </section>
 
     <!--

@@ -159,12 +159,12 @@ describe('TiendaYCafeteria', () => {
       // Con una sola foto, la portada ya la muestra entera: no hay a dónde mandar.
       expect(lugar(elemento, 'Cafetería')!.textContent).not.toContain('Ver las');
     });
-  });
 
-  it('en la portada, la tarjeta de la tienda no repite el enlace de la banda «Tienda en línea» (T419)', async () => {
-    const elemento = await montar('resumen');
+    it('la tarjeta de la tienda no repite el enlace de la banda «Tienda en línea» (T419)', async () => {
+      const elemento = await montar('resumen');
 
-    expect(elemento.textContent).not.toContain('Comprar en línea');
+      expect(elemento.textContent).not.toContain('Comprar en línea');
+    });
   });
 
   describe('qué aparece', () => {
