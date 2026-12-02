@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
+import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoTorneo } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -25,6 +26,13 @@ describe('Resultados del cuadro', () => {
   const CONTRASENA = 'una-contrasena-larga-2026';
   const MARCA = 'Copa con resultados';
   const APELLIDO = 'DeLaFinal';
+
+  /**
+   * Un día contado desde hoy en el club. Con fechas fijas, la inscripción se cerraba sola el
+   * día que el cierre quedaba atrás: el torneo tiene que estar siempre por delante.
+   */
+  const enDias = (dias: number) =>
+    new Date(hoyEnElClub().getTime() + dias * 24 * 60 * 60 * 1000);
 
   const crearCuenta = async (sufijo: string, esAdmin = false) => {
     await request(app.getHttpServer())
@@ -147,9 +155,9 @@ describe('Resultados del cuadro', () => {
     const torneo = await prisma.torneo.create({
       data: {
         nombre: `${MARCA} ${Date.now()}`,
-        fechaInicio: new Date('2026-12-01T00:00:00.000Z'),
-        fechaFin: new Date('2026-12-07T00:00:00.000Z'),
-        cierreInscripcion: new Date('2026-11-25T00:00:00.000Z'),
+        fechaInicio: enDias(14),
+        fechaFin: enDias(20),
+        cierreInscripcion: enDias(7),
         cuadros: {
           create: {
             categoriaJuegoId: categoriaJuego.id,
