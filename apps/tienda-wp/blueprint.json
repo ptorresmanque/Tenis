@@ -30,6 +30,16 @@
 			}
 		},
 		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "url",
+				"url": "https://downloads.wordpress.org/plugin/loginizer.2.1.4.zip"
+			},
+			"options": {
+				"activate": false
+			}
+		},
+		{
 			"step": "setSiteLanguage",
 			"language": "es_CL"
 		},
@@ -40,6 +50,10 @@
 		{
 			"step": "activatePlugin",
 			"pluginPath": "transbank-webpay-plus-rest/webpay-rest.php"
+		},
+		{
+			"step": "activatePlugin",
+			"pluginPath": "loginizer/loginizer.php"
 		},
 		{
 			"step": "activateTheme",
@@ -66,7 +80,8 @@
 					"enabled": "yes",
 					"environment": "TEST"
 				},
-				"woocommerce_feature_order_attribution_enabled": "no"
+				"woocommerce_feature_order_attribution_enabled": "no",
+				"show_avatars": "0"
 			}
 		},
 		{

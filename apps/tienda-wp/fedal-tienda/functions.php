@@ -174,3 +174,17 @@ add_filter(
 	10,
 	2
 );
+
+/*
+ * /wp-json/wp/v2/users le mostraba a cualquiera el nombre con que se entra al panel (T417). Quien
+ * puede ver la lista de usuarios en el panel la sigue viendo por la API, que el editor usa.
+ */
+add_filter(
+	'rest_endpoints',
+	static function ( $rutas ) {
+		if ( is_array( $rutas ) && ! current_user_can( 'list_users' ) ) {
+			unset( $rutas['/wp/v2/users'], $rutas['/wp/v2/users/(?P<id>[\d]+)'] );
+		}
+		return $rutas;
+	}
+);

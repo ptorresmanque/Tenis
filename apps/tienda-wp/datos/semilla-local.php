@@ -130,6 +130,11 @@ update_option(
 	)
 );
 
+// WooCommerce guarda en caché cuántos métodos de envío hay, y crear uno por código no la renueva.
+// Si algo la calculó antes de esta semilla, queda en cero y el pago esconde "Enviar / Retiro en el
+// club" (pasó al sumar Loginizer, T417).
+WC_Cache_Helper::get_transient_version( 'shipping', true );
+
 // Cupones (T415). El de socio: 15 %, solo con un correo de la lista (en tienda.fedal.cl la lista la
 // mantiene la administración). Uno abierto de prueba, del 10 %. Ninguno es de "uso individual", así
 // que se suman: cada porcentaje sobre el precio (usuario, 2026-12-01).
