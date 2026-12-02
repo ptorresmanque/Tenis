@@ -685,3 +685,43 @@ Las pruebas: e2e/tienda-wp-seguridad.e2e.ts (la API sin usuarios; el sitemap, oE
 el nombre; sin archivo de autor, se escriba como se escriba; el panel sin Gravatar; el bloqueo,
 con su aviso corregido, después de varios intentos fallidos). Lo del .htaccess no
 corre en Playground, que no usa Apache: se comprueba con curl, como arriba.
+
+
+15. Velocidad en el teléfono (T418, 2026-12-02)
+-----------------------------------------------
+
+Medido con PageSpeed Insights, en "Celulares" (Moto G Power emulado, 4G lenta, Lighthouse 13.6.0),
+contra tienda.fedal.cl. La API pública sin clave tenía la cuota del día agotada, así que se usó
+pagespeed.web.dev en el navegador.
+
+Cómo medir mientras la tienda está en "Próximamente": WooCommerce › Ajustes › Visibilidad del sitio
+› "Comparte tu sitio con un enlace privado", encenderlo y guardar. Se mide el enlace que muestra ese
+mismo ajuste (lleva ?woo-share=), y al terminar se apaga y se guarda. OJO: el informe de PageSpeed
+muestra la URL medida con la clave; por eso se apaga al terminar. Comprobado con curl: ya apagado,
+la clave muestra "Próximamente", con ?woo-share= y con la cookie.
+
+                                     LCP              FCP     TBT    CLS     Speed Index   Nota
+  Portada (2 corridas)               1,8 y 1,8 s      1,5 s   0 ms   0,001   3,6 y 3,5 s   98
+  Ficha de la zapatilla de prueba    2,1 s, 3 veces   1,5 s   0 ms   0,009   4,2 a 4,3 s   96
+  "Próximamente", lo que hoy ve      1,1 s            1,1 s   0 ms   0,019   2,8 s         100
+  un visitante
+
+Las dos quedan bajo 2,5 s (criterio 11), así que no se instaló caché de páginas ni se cambió nada.
+
+El carro, el pago y Mi cuenta no salen de caché: no hay caché de páginas (ni plugin ni en el
+servidor, que es Apache sin nada delante), y WooCommerce manda en las tres "Cache-Control: no-cache,
+must-revalidate, max-age=0, private". La portada y la ficha salen con max-age=0.
+
+Para T420, con las fotos reales, hay que volver a medir la ficha:
+- Hoy el LCP de la ficha es la imagen del producto, que es la de relleno
+  (woocommerce-placeholder-600x600.webp). El desglose: respuesta del servidor 180 ms, espera antes
+  de pedir la imagen 830 ms, descarga 840 ms y espera para pintarla 970 ms. Una foto real pesa más
+  que la de relleno.
+- Si pasa de 2,5 s, lo primero es que las fotos pesen menos. Se pueden subir ya en WebP, porque
+  WordPress genera los tamaños chicos en el mismo formato (así salió el de 600 px de la imagen de
+  relleno), o el tema puede convertir los JPEG al subirlos con el filtro image_editor_output_format.
+- PageSpeed sugiere además: CSS y JS que bloquean el primer pintado (ahorro estimado de 610 a
+  900 ms), imágenes sin width ni height y 11 KiB de CSS sin usar. Nada de eso hizo falta.
+- Si algún día se agrega un plugin de caché de páginas, hay que vaciarlo al apagar "Próximamente"
+  (si no, sigue mostrando la página guardada) y volver a revisar que el carro, el pago y Mi cuenta
+  salgan con "private".
