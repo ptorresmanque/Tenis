@@ -38,6 +38,11 @@ describe('POST /api/admin/reservas y GET /api/admin/reservas/cupo/:socioId', () 
       .toISOString()
       .slice(0, 10);
 
+  /** Al día por un año desde hoy: con una fecha fija, el socio caía en mora al pasar la gracia. */
+  const AL_DIA_HASTA = new Date(
+    hoyEnElClub().getTime() + 365 * 24 * 60 * 60 * 1000,
+  );
+
   const crearCuenta = async (sufijo: string, esAdmin = false) => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
@@ -132,7 +137,7 @@ describe('POST /api/admin/reservas y GET /api/admin/reservas/cupo/:socioId', () 
         numeroSocio: `MESON-${Date.now()}`,
         estado: EstadoSocio.ACTIVO,
         fechaIngreso: new Date('2026-01-01'),
-        alDiaHasta: new Date('2027-01-01'),
+        alDiaHasta: AL_DIA_HASTA,
       },
       select: { id: true },
     });
@@ -207,7 +212,7 @@ describe('POST /api/admin/reservas y GET /api/admin/reservas/cupo/:socioId', () 
         numeroSocio: `MESON-ANA-${Date.now()}`,
         estado: EstadoSocio.ACTIVO,
         fechaIngreso: new Date('2026-01-01'),
-        alDiaHasta: new Date('2027-01-01'),
+        alDiaHasta: AL_DIA_HASTA,
       },
       select: { id: true, numeroSocio: true },
     });

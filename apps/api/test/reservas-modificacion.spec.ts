@@ -39,6 +39,11 @@ describe('Modificación y cancelación de reservas', () => {
   const LUNES_20 = new Date('2026-09-08T00:00:00.000Z');
   const MARTES_20 = new Date('2026-09-09T00:00:00.000Z');
 
+  /** Al día por un año desde hoy: con una fecha fija, el socio caía en mora al pasar la gracia. */
+  const AL_DIA_HASTA = new Date(
+    hoyEnElClub().getTime() + 365 * 24 * 60 * 60 * 1000,
+  );
+
   const admin: UsuarioActual = {
     id: 1,
     nombre: 'Admin',
@@ -514,7 +519,7 @@ describe('Modificación y cancelación de reservas', () => {
               numeroSocio: `T24M-${sufijo}-${Date.now()}`,
               estado: EstadoSocio.ACTIVO,
               fechaIngreso: new Date('2026-01-01'),
-              alDiaHasta: parche.alDiaHasta ?? new Date('2027-01-01'),
+              alDiaHasta: parche.alDiaHasta ?? AL_DIA_HASTA,
             },
           },
         },
@@ -1186,7 +1191,7 @@ describe('Modificación y cancelación de reservas', () => {
               numeroSocio: `T88-${Date.now()}`,
               estado: EstadoSocio.ACTIVO,
               fechaIngreso: new Date('2026-01-01'),
-              alDiaHasta: new Date('2027-01-01'),
+              alDiaHasta: AL_DIA_HASTA,
             },
           },
         },

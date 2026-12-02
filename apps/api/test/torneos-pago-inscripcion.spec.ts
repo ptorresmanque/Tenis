@@ -8,6 +8,7 @@ import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
+import { hoyEnElClub } from '../src/comun/tiempo';
 import {
   ConceptoPago,
   EstadoPagoInscripcion,
@@ -32,6 +33,17 @@ describe('El pago de la inscripción a un torneo', () => {
 
   const MARCA = 'Copa con costo';
   const APELLIDO = 'DePago';
+
+  /**
+   * Un día contado desde hoy en el club. Con fechas fijas, la inscripción se cerraba sola el
+   * día que el cierre quedaba atrás: el torneo tiene que estar siempre por delante.
+   */
+  const enDias = (dias: number) =>
+    new Date(hoyEnElClub().getTime() + dias * 24 * 60 * 60 * 1000);
+  const INICIO = enDias(14);
+  /** El calendario se pide por año: desde el 18 de diciembre, el torneo cae en el que viene. */
+  const ANIO = INICIO.getUTCFullYear();
+
   const DOMINIO = '@pago.ejemplo.cl';
   const CONTRASENA = 'una-contrasena-larga-2026';
   /**
@@ -124,9 +136,9 @@ describe('El pago de la inscripción a un torneo', () => {
     return prisma.torneo.create({
       data: {
         nombre: `${MARCA} ${Date.now()}`,
-        fechaInicio: new Date('2027-12-01T00:00:00.000Z'),
-        fechaFin: new Date('2027-12-07T00:00:00.000Z'),
-        cierreInscripcion: new Date('2027-11-25T00:00:00.000Z'),
+        fechaInicio: INICIO,
+        fechaFin: enDias(20),
+        cierreInscripcion: enDias(7),
         cuadros: {
           create: {
             categoriaJuegoId: cuartaId,
@@ -493,7 +505,7 @@ describe('El pago de la inscripción a un torneo', () => {
       });
 
       await request(app.getHttpServer())
-        .get('/api/torneos/publicos?anio=2027')
+        .get(`/api/torneos/publicos?anio=${ANIO}`)
         .expect(200);
 
       expect(
@@ -523,7 +535,7 @@ describe('El pago de la inscripción a un torneo', () => {
     /** Cualquier lectura del cuadro barre lo abandonado: acá, el calendario. */
     const mirarElCalendario = () =>
       request(app.getHttpServer())
-        .get('/api/torneos/publicos?anio=2027')
+        .get(`/api/torneos/publicos?anio=${ANIO}`)
         .expect(200);
 
     const sigueViva = async (id: number) =>
