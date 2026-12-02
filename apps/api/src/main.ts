@@ -5,18 +5,12 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
 import { AppModule } from './app.module';
-import { configurarLaIpDelCliente } from './ip-del-cliente';
+import { configurarLaApp } from './configurar-la-app';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  app.setGlobalPrefix('api');
-  app.enableCors({
-    origin: process.env.WEB_ORIGIN ?? 'http://localhost:4200',
-    credentials: true,
-  });
-
-  configurarLaIpDelCliente(app);
+  configurarLaApp(app);
 
   await app.listen(process.env.PORT ?? 3000);
 }
