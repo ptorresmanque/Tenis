@@ -321,6 +321,20 @@ describe('Cascarón público: la navegación', () => {
     expect(enlacesCon(SOCIA)).toContain('El club');
   });
 
+  it('**la tienda en línea está en la barra y en el pie**, con sesión o sin ella (T419)', () => {
+    // SPEC-tienda.md, criterio 12. Es otro sitio: un enlace común y no una ruta del router.
+    for (const usuario of [null, SOCIA]) {
+      const elemento = montarCon(usuario).nativeElement as HTMLElement;
+      const tienda = (selector: string) =>
+        [...elemento.querySelectorAll<HTMLAnchorElement>(selector)].find(
+          (enlace) => enlace.textContent?.trim() === 'Tienda',
+        );
+
+      expect(tienda('header nav a')?.getAttribute('href')).toBe('https://tienda.fedal.cl');
+      expect(tienda('footer nav a')?.getAttribute('href')).toBe('https://tienda.fedal.cl');
+    }
+  });
+
   it('**clases y torneos se ven sin cuenta**', () => {
     // Son las dos puertas de quien todavía no es del club: el apoderado que busca
     // clases para su hijo y el que mira el calendario antes de asociarse. Exigir
@@ -471,6 +485,15 @@ describe('Cascarón público: la navegación', () => {
         [...elemento.querySelectorAll(selector)].map((a) => a.textContent?.trim());
 
       expect(textos('mat-sidenav nav a')).toEqual(textos('header nav a'));
+    });
+
+    it('la tienda en línea lleva a tienda.fedal.cl también desde el cajón (T419)', async () => {
+      const elemento = (await montarConElMenu(SOCIA)).nativeElement as HTMLElement;
+      const tienda = [...elemento.querySelectorAll<HTMLAnchorElement>('mat-sidenav nav a')].find(
+        (enlace) => enlace.textContent?.trim() === 'Tienda',
+      );
+
+      expect(tienda?.getAttribute('href')).toBe('https://tienda.fedal.cl');
     });
 
     it('**no viaja en el arranque**: se dibuja recién al quedar libre el navegador o al tocar el menú', () => {

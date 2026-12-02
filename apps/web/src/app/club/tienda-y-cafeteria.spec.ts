@@ -161,6 +161,12 @@ describe('TiendaYCafeteria', () => {
     });
   });
 
+  it('en la portada, la tarjeta de la tienda no repite el enlace de la banda «Tienda en línea» (T419)', async () => {
+    const elemento = await montar('resumen');
+
+    expect(elemento.textContent).not.toContain('Comprar en línea');
+  });
+
   describe('qué aparece', () => {
     it('**un lugar sin descripción no aparece**, aunque tenga fotos', async () => {
       const elemento = await montar('resumen', {
@@ -224,6 +230,26 @@ describe('TiendaYCafeteria', () => {
       const elemento = await montar('completa');
 
       expect(elemento.textContent).not.toContain('Ver las');
+    });
+
+    /** «Comprar en línea» dentro de la tarjeta de un lugar, si la tiene. */
+    const comprar = (elemento: HTMLElement, nombre: string) =>
+      [...lugar(elemento, nombre)!.querySelectorAll<HTMLAnchorElement>('a')].find(
+        (a) => a.textContent?.trim() === 'Comprar en línea',
+      );
+
+    it('**la tienda lleva a la tienda en línea**, y los otros lugares no (T419)', async () => {
+      const elemento = await montar('completa');
+
+      expect(comprar(elemento, 'Tienda')?.getAttribute('href')).toBe('https://tienda.fedal.cl');
+      expect(comprar(elemento, 'Cafetería')).toBeUndefined();
+      expect(comprar(elemento, 'Gimnasio')).toBeUndefined();
+    });
+
+    it('la tienda lleva a la tienda en línea aunque no tenga WhatsApp', async () => {
+      const elemento = await montar('completa', { tienda: { ...TIENDA, whatsapp: '' } });
+
+      expect(comprar(elemento, 'Tienda')?.getAttribute('href')).toBe('https://tienda.fedal.cl');
     });
   });
 

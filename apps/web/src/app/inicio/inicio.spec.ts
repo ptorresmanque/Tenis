@@ -732,6 +732,21 @@ describe('Inicio', () => {
     });
   });
 
+  describe('la tienda en línea (T419)', () => {
+    it('**la portada lleva a tienda.fedal.cl**, aunque el club no haya descrito su tienda', async () => {
+      // SPEC-tienda.md, criterio 12. Sin descripción, la tarjeta de la tienda no aparece: el
+      // enlace de la portada no puede depender de ella.
+      await montar([]);
+      const seccion = elemento().querySelector('[aria-labelledby="tienda-en-linea"]');
+      const enlace = [...(seccion?.querySelectorAll<HTMLAnchorElement>('a') ?? [])].find(
+        (a) => a.textContent?.trim() === 'Ir a la tienda',
+      );
+
+      expect(seccion?.querySelector('h2')?.textContent?.trim()).toBe('Tienda en línea');
+      expect(enlace?.getAttribute('href')).toBe('https://tienda.fedal.cl');
+    });
+  });
+
   describe('la tienda y la cafetería (T186)', () => {
     it('con la tienda descrita, la portada la cuenta antes del cierre', async () => {
       await montar([], undefined, {

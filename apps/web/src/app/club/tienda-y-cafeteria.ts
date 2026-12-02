@@ -8,6 +8,7 @@ import { enPesos } from '../catalogo-canchas/reloj-del-club';
 import { Galeria } from '../torneos/publico/galeria';
 import { Club, LugarDelClub } from './club.service';
 import { LOGOS } from './redes-sociales';
+import { TIENDA_EN_LINEA } from './tienda-en-linea';
 
 /** Lo que cambia entre los lugares: cómo se nombran. "De el" y "a el" no se dicen (T237). */
 const LUGARES = [
@@ -38,7 +39,8 @@ const LISTA = new Intl.ListFormat('es', { type: 'conjunction' });
 
 /**
  * La tienda y la cafetería del club (T186), como información: qué son, cuándo atienden,
- * cómo escribirles y cómo se ven. **El sitio no vende nada**; eso es la Etapa 2.
+ * cómo escribirles y cómo se ven. **El sitio no vende nada**: se vende en la tienda en línea,
+ * que es otro sitio, y la tarjeta de la tienda lleva a ella en «El club» (T419).
  *
  * Dos formas, porque las dos páginas cuentan lo mismo con distinto largo:
  *
@@ -153,8 +155,13 @@ const LISTA = new Intl.ListFormat('es', { type: 'conjunction' });
                   <app-galeria [fotos]="lugar.fotos" titulo="" [porOmision]="lugar.porOmision" />
                 }
 
-                @if (lugar.whatsapp || (forma() === 'resumen' && lugar.fotos.length > 1)) {
+                <!-- T419. Solo en «El club»: en la portada, la tienda en línea tiene su banda. -->
+                @let enLinea = forma() === 'completa' && lugar.clave === 'tienda';
+                @if (enLinea || lugar.whatsapp || (forma() === 'resumen' && lugar.fotos.length > 1)) {
                   <p class="mt-auto flex flex-wrap items-center gap-3 pt-5">
+                    @if (enLinea) {
+                      <a matButton="filled" [href]="TIENDA_EN_LINEA">Comprar en línea</a>
+                    }
                     @if (lugar.whatsapp) {
                       <a
                         matButton="outlined"
@@ -204,6 +211,7 @@ export class TiendaYCafeteria {
   private readonly club = inject(Club).datos;
 
   protected readonly LOGO_WHATSAPP = LOGOS.whatsapp;
+  protected readonly TIENDA_EN_LINEA = TIENDA_EN_LINEA;
   protected readonly pesos = enPesos;
 
   /** Ids distintos en cada forma: las dos podrían estar en la misma página algún día. */
