@@ -577,3 +577,13 @@ sirve con cualquier correo ($4.500), y los dos juntos dan $3.750 (25 %). Cada un
 ahí. Ojo en las pruebas: el cupón se revisa contra el correo que el pago ya guardó, así que hay que
 escribir el correo y esperar a que se guarde antes de aplicarlo; y vaciar el carro no saca los
 cupones.
+
+
+13. Privacidad: lo que se apagó (T416, 2026-12-01)
+--------------------------------------------------
+
+WooCommerce › Ajustes › Avanzado › Características › "Atribución del pedido": APAGADA (decisión del
+usuario). Venía encendida y cargaba el script sourcebuster, que pone cookies sbjs_* con el origen, la
+campaña y las páginas vistas de cada comprador. La política de privacidad de la tienda dice que no
+hay cookies de analítica, como fedal.cl. El blueprint la deja apagada también en local, y la prueba
+"la tienda no pone cookies de seguimiento" (e2e/tienda-wp-tema.e2e.ts) lo vigila.

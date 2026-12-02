@@ -65,7 +65,8 @@
 				"woocommerce_transbank_webpay_plus_rest_settings": {
 					"enabled": "yes",
 					"environment": "TEST"
-				}
+				},
+				"woocommerce_feature_order_attribution_enabled": "no"
 			}
 		},
 		{
