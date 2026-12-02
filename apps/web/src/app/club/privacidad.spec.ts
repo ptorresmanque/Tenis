@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { Privacidad } from './privacidad';
 
 /**
- * D9. La Ley 21.719 (art. 14 ter) dice qué tiene que estar a la vista. Este test
- * no revisa la redacción, que es del club: revisa que no se pierda ninguna de las
- * cosas que la ley exige publicar.
+ * D9. Este test no revisa la redacción, que es del club: revisa que no se pierda
+ * nada de lo que la política tiene que tener a la vista. Hasta el 15-10-2027 rige
+ * la Ley 19.628 (ver el comentario de privacidad.ts).
  */
 describe('Política de privacidad', () => {
   function texto(): string {
@@ -26,8 +26,9 @@ describe('Política de privacidad', () => {
     ['el representante legal', 'Jonatan Illanes Bravo'],
     ['el domicilio', 'Lircay lt 42, Temuco'],
     ['el canal para ejercer los derechos', 'contacto@fedal.cl'],
-    ['el plazo de respuesta', '30 días corridos'],
-    ['la autoridad ante la que se reclama', 'Agencia de Protección de Datos Personales'],
+    ['la ley que rige hoy', 'Ley 19.628'],
+    ['el plazo de respuesta del art. 16', '2 días hábiles'],
+    ['el tribunal ante el que se reclama', 'juez de letras en lo civil de Temuco'],
     ['quién procesa los pagos', 'Transbank'],
     ['dónde se alojan los datos', 'Haulmer'],
     ['la transferencia internacional', 'Estados Unidos'],
@@ -58,12 +59,40 @@ describe('Política de privacidad', () => {
     // Versión 1.3 (T385): los días de gracia de la cuota.
     ['que la cuota bloquea después de la gracia', 'después de los días de gracia que fija el club'],
     ['que la incorporación impaga bloquea', 'si debes la incorporación'],
+    // Versión 1.4: rige la Ley 19.628 (la 21.719 se postergó) y la tienda del club.
+    ['el derecho de información', 'Información:'],
+    ['el derecho de modificación', 'Modificación:'],
+    ['el derecho de eliminación', 'Eliminación:'],
+    ['el derecho de bloqueo', 'Bloqueo:'],
+    ['que los derechos son gratis', 'te da derecho, gratis y en cualquier momento'],
+    ['el cupón de socio de la tienda', 'cupón de socio'],
+    ['la tienda en línea del club', 'tienda.fedal.cl'],
+    ['cuánto queda el correo en la lista de la tienda', 'Correo en la lista de socios'],
   ])('nombra %s', (_, frase) => {
     expect(texto()).toContain(frase);
   });
 
-  it('la versión 1.3 es la que nombra lo nuevo', () => {
-    expect(texto()).toContain('Versión 1.3');
+  it('la versión 1.4 es la que nombra lo nuevo', () => {
+    expect(texto()).toContain('Versión 1.4');
+  });
+
+  it('la oposición y la portabilidad van como compromiso del club, no como derecho legal', () => {
+    const t = texto();
+    const compromiso = t.indexOf('aunque la ley no nos obliga');
+
+    expect(compromiso).toBeGreaterThan(-1);
+    for (const extra of ['Oposición:', 'Portabilidad:']) {
+      expect(t.indexOf(extra)).toBeGreaterThan(compromiso);
+    }
+  });
+
+  it.each([
+    ['el plazo de la Ley 21.719', '30 días corridos'],
+    ['la Agencia, que todavía no funciona', 'Agencia de Protección de Datos Personales'],
+    ['el encargado de prevención de la Ley 21.719', 'encargado de prevención'],
+    ['el delegado de protección de datos de la Ley 21.719', 'delegado de protección'],
+  ])('ya no nombra %s, que no rige hasta el 15-10-2027', (_, frase) => {
+    expect(texto()).not.toContain(frase);
   });
 
   it('ya no dice que la cuota impaga bloquea desde el primer día (T385)', () => {
