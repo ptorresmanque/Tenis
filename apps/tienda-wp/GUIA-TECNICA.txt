@@ -86,6 +86,16 @@ Comprobado con curl el 2026-12-01:
   https://fedal.cl/tienda.fedal.cl/    403
   fedal.cl, /el-club, /api/club, www.fedal.cl y qa.fedal.cl: igual que antes
 
+OJO (T417, 2026-12-01): estas reglas se perdieron en el servidor, y con ellas las de Softaculous.
+Un comentario del archivo nombraba la marca de inicio del bloque de WordPress, y WordPress busca
+esa marca como texto en cualquier línea: al reescribir su bloque (probablemente al activar
+WooCommerce), tomó desde ese comentario y borró todo lo que seguía. Desde entonces, por http las
+páginas internas
+respondían 200 sin pasar a HTTPS, y fedal.cl/tienda.fedal.cl/wp-includes/... servía archivos de
+la tienda. El archivo ya no nombra la marca, y apps/tienda-wp/htaccess.test.mjs (en npm test)
+falla si vuelve a nombrarla. Lo de Softaculous no se repuso: el servidor ya comprime (gzip), pone
+el caché solo y su ModSecurity bloquea wp-config.php (406).
+
 
 4. WordPress y WooCommerce (T407, 2026-12-01)
 ---------------------------------------------

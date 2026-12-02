@@ -1,8 +1,10 @@
 # tienda.fedal.cl (WordPress + WooCommerce). Va en public_html/tienda.fedal.cl/.htaccess, y se
 # copia a mano por el administrador de archivos de cPanel: nada lo despliega solo.
 #
-# WordPress escribe su propio bloque entre "# BEGIN WordPress" y "# END WordPress". Estas reglas
-# van antes y fuera de esos marcadores, para que WordPress no las pise.
+# Estas reglas van al comienzo del archivo; WordPress agrega su bloque después. OJO: WordPress
+# encuentra su bloque buscando su marca de inicio como texto en cualquier línea, así que este
+# archivo no puede escribirla, ni siquiera en un comentario: si la escribe, WordPress borra todo
+# lo que sigue (pasó el 2026-12-01; lo vigila htaccess.test.mjs).
 #
 # El servidor no deja document roots fuera de public_html, así que esta carpeta hereda el
 # .htaccess de fedal.cl (deploy/htaccess.prod). Aquí se corrige lo que no le sirve a WordPress.
@@ -23,11 +25,19 @@ RewriteCond %{REQUEST_URI} !^/\.well-known/
 RewriteRule ^ - [F]
 
 # Todo a HTTPS: este servidor no ofrece "Forzar redirección HTTPS" en cPanel. Se exime
-# /.well-known/, que AutoSSL puede validar por HTTP.
+# /.well-known/, que AutoSSL puede validar por HTTP. El nombre va escrito y no sale del Host,
+# que puede traer un puerto (tienda.fedal.cl:80).
 RewriteCond %{HTTPS} !=on
 RewriteCond %{REQUEST_URI} !^/\.well-known/
-RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+RewriteRule ^ https://tienda.fedal.cl%{REQUEST_URI} [R=301,L]
 
-# Lo que sigue lo escribió Softaculous al instalar WordPress (2026-12-01), y se deja tal cual.
-# (No se copia en el repo: compresión con mod_deflate, caché con mod_expires, bloqueo de
-# wp-config.php y de .ht*, ErrorDocument 403 / y el bloque de WordPress. Ver GUIA-TECNICA.txt.)
+# Que nadie averigüe con qué nombre se entra al panel: ?author=1 lleva a /author/<ese nombre>/.
+# El panel sí usa ?author= para filtrar sus listas.
+RewriteCond %{QUERY_STRING} (^|&)author= [NC]
+RewriteCond %{REQUEST_URI} !^/wp-admin/
+RewriteRule ^ - [F]
+RewriteRule ^author/ - [F]
+
+# Lo que Softaculous puso aquí al instalar (compresión, caché, bloquear wp-config.php) se perdió
+# el 2026-12-01 y no hace falta: el servidor ya comprime, pone el caché y su ModSecurity bloquea
+# wp-config.php. Ver GUIA-TECNICA.txt, sección 3.
