@@ -628,6 +628,8 @@ El panel:
     el sitemap de usuarios                   el tema, desde 1.2.0 (wp_sitemaps_add_provider)
     author_name y author_url de oEmbed       el tema, desde 1.2.0 (oembed_response_data)
     ?author=1 y /author/<nombre>/            el .htaccess (403)
+  El tema 1.2.0 se subió el 2026-12-02 (sección 8, "Cargar tema"). Comprobado: /wp-json/wp/v2/users
+  da 404, /wp-sitemap.xml no lista usuarios y oEmbed no trae author_name ni author_url.
   Esto solo ayuda. Lo que protege de verdad es una clave larga, y lo que sigue.
 
 Intentos de inicio de sesión:
