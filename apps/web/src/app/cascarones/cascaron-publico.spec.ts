@@ -321,6 +321,21 @@ describe('Cascarón público: la navegación', () => {
     expect(enlacesCon(SOCIA)).toContain('El club');
   });
 
+  it('**la tienda en línea está en la barra**, con sesión o sin ella (T419)', () => {
+    // SPEC-tienda.md, criterio 12. Es otro sitio: un enlace común y no una ruta del router.
+    for (const usuario of [null, SOCIA]) {
+      const elemento = montarCon(usuario).nativeElement as HTMLElement;
+      const tienda = (selector: string) =>
+        [...elemento.querySelectorAll<HTMLAnchorElement>(selector)].find(
+          (enlace) => enlace.textContent?.trim() === 'Tienda',
+        );
+
+      expect(tienda('header nav a')?.getAttribute('href')).toBe('https://tienda.fedal.cl');
+      // El pie no la repite: su lista va bajo «Reservas».
+      expect(tienda('footer nav a')).toBeUndefined();
+    }
+  });
+
   it('**clases y torneos se ven sin cuenta**', () => {
     // Son las dos puertas de quien todavía no es del club: el apoderado que busca
     // clases para su hijo y el que mira el calendario antes de asociarse. Exigir
@@ -471,6 +486,35 @@ describe('Cascarón público: la navegación', () => {
         [...elemento.querySelectorAll(selector)].map((a) => a.textContent?.trim());
 
       expect(textos('mat-sidenav nav a')).toEqual(textos('header nav a'));
+    });
+
+    it('la tienda en línea lleva a tienda.fedal.cl también desde el cajón (T419)', async () => {
+      const elemento = (await montarConElMenu(SOCIA)).nativeElement as HTMLElement;
+      const tienda = [...elemento.querySelectorAll<HTMLAnchorElement>('mat-sidenav nav a')].find(
+        (enlace) => enlace.textContent?.trim() === 'Tienda',
+      );
+
+      expect(tienda?.getAttribute('href')).toBe('https://tienda.fedal.cl');
+    });
+
+    it('elegir la tienda en línea también lo cierra: al volver con «Atrás», no queda abierto', async () => {
+      const fixture = await montarConElMenu(SOCIA);
+      const elemento = fixture.nativeElement as HTMLElement;
+      // Que jsdom no intente ir a otro sitio.
+      const sinNavegar = (evento: Event) => evento.preventDefault();
+      document.addEventListener('click', sinNavegar, true);
+
+      elemento.querySelector<HTMLButtonElement>('button[aria-label="Abrir el menú"]')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      [...elemento.querySelectorAll<HTMLAnchorElement>('mat-sidenav nav a')]
+        .find((enlace) => enlace.textContent?.trim() === 'Tienda')!
+        .click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      document.removeEventListener('click', sinNavegar, true);
+
+      expect(abierto()).toBe(false);
     });
 
     it('**no viaja en el arranque**: se dibuja recién al quedar libre el navegador o al tocar el menú', () => {

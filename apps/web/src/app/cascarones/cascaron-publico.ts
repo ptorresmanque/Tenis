@@ -9,6 +9,7 @@ import { MatToolbar } from '@angular/material/toolbar';
 import { Club } from '../club/club.service';
 import { enlacesDelMapa } from '../club/mapa';
 import { RedesSociales } from '../club/redes-sociales';
+import { TIENDA_EN_LINEA } from '../club/tienda-en-linea';
 import { ProgresoDeNavegacion } from '../ui/progreso-de-navegacion';
 import { VolverArriba } from '../ui/volver-arriba';
 import { AvisoDeGracia } from './aviso-de-gracia';
@@ -92,16 +93,27 @@ import { EnlaceTelefonoPipe, TelefonoPipe } from '../core/telefono';
              xl: con el nombre y los tipos junto al avatar, a 1280 faltaban 30px. -->
         <nav aria-label="Principal" class="hidden gap-1 text-sm lg:flex">
           @for (item of navegacion(); track item.ruta) {
-            <a
-              [routerLink]="item.ruta"
-              routerLinkActive="text-primary underline decoration-2 underline-offset-8"
-              ariaCurrentWhenActive="page"
-              class="rounded-md px-2 py-2 font-display font-bold whitespace-nowrap
-                     uppercase tracking-wide text-muted-foreground transition-colors
-                     hover:bg-muted hover:text-foreground"
-            >
-              {{ item.etiqueta }}
-            </a>
+            @if (item.externo) {
+              <a
+                [href]="item.ruta"
+                class="rounded-md px-2 py-2 font-display font-bold whitespace-nowrap
+                       uppercase tracking-wide text-muted-foreground transition-colors
+                       hover:bg-muted hover:text-foreground"
+              >
+                {{ item.etiqueta }}
+              </a>
+            } @else {
+              <a
+                [routerLink]="item.ruta"
+                routerLinkActive="text-primary underline decoration-2 underline-offset-8"
+                ariaCurrentWhenActive="page"
+                class="rounded-md px-2 py-2 font-display font-bold whitespace-nowrap
+                       uppercase tracking-wide text-muted-foreground transition-colors
+                       hover:bg-muted hover:text-foreground"
+              >
+                {{ item.etiqueta }}
+              </a>
+            }
           }
         </nav>
 
@@ -252,12 +264,15 @@ import { EnlaceTelefonoPipe, TelefonoPipe } from '../core/telefono';
             Reservas
           </h2>
           <ul class="mt-3 grid gap-2 text-sm text-on-campo/80">
+            <!-- Sin la tienda en línea (T419): es otro sitio y no va bajo «Reservas». -->
             @for (item of navegacion(); track item.ruta) {
-              <li>
-                <a [routerLink]="item.ruta" class="hover:text-on-campo hover:underline">
-                  {{ item.etiqueta }}
-                </a>
-              </li>
+              @if (!item.externo) {
+                <li>
+                  <a [routerLink]="item.ruta" class="hover:text-on-campo hover:underline">
+                    {{ item.etiqueta }}
+                  </a>
+                </li>
+              }
             }
           </ul>
         </nav>
@@ -391,6 +406,9 @@ export class CascaronPublico {
     // carga y confirma) y su cuota son pestañas de Mi cuenta.
     ...(this.usuario()?.socioId != null ? [{ ruta: '/mi-cuenta', etiqueta: 'Mi cuenta' }] : []),
     { ruta: '/el-club', etiqueta: 'El club' },
+    // T419 (SPEC-tienda.md, D9). La tienda en línea es otro sitio: va al final y con un enlace
+    // común, porque el router no la conoce.
+    { ruta: TIENDA_EN_LINEA, etiqueta: 'Tienda', externo: true },
   ]);
 
   /** «Administrador · Socio», o «Invitado» (T276). */

@@ -29,6 +29,7 @@ import {
   mananaEnElClub,
 } from '../catalogo-canchas/reloj-del-club';
 import { Auth } from '../core/auth/auth';
+import { TIENDA_EN_LINEA } from '../club/tienda-en-linea';
 import { TiendaYCafeteria } from '../club/tienda-y-cafeteria';
 import { CartelDelTorneo } from '../torneos/publico/cartel-del-torneo';
 import { aceptaInscripciones, CategoriaPublica, Torneos } from '../torneos/torneos.service';
@@ -617,6 +618,22 @@ import { publicarElClub } from '../seo/datos-estructurados';
     }
 
     <!--
+      BANDA 5¼ — La tienda en línea (T419, SPEC-tienda.md D9), que es otro sitio. No sale de la
+      API: la tarjeta de la tienda de abajo aparece solo si el club la describió, y este enlace
+      tiene que estar igual. El único lleno de su sección, como los demás de la portada.
+    -->
+    <section class="mt-16 aparece-al-pasar" aria-labelledby="tienda-en-linea">
+      <h2 id="tienda-en-linea" class="titular text-5xl sm:text-6xl">Tienda en línea</h2>
+      <p class="mt-4 max-w-prose text-lg">
+        Compra zapatillas, raquetas, ropa, pelotas, cuerdas y accesorios. Retíralos en el club o
+        pide el despacho por Starken, que pagas al recibir.
+      </p>
+      <!-- Lo que se hace al llegar, como «Reservar» (P3): «Ir a la tienda» se podía leer como el
+           local, que es la tarjeta de abajo. -->
+      <a matButton="filled" [href]="TIENDA_EN_LINEA" class="mt-6">Ver los productos</a>
+    </section>
+
+    <!--
       BANDA 5½ — La tienda y la cafetería (T186).
 
       Lo que hay en el club además de las canchas, contado y no vendido: una tarjeta
@@ -635,6 +652,7 @@ import { publicarElClub } from '../seo/datos-estructurados';
 })
 export class Inicio {
   protected readonly COLUMNAS_DE_CATEGORIAS = ['categoria', 'inscripcion', 'cupos'];
+  protected readonly TIENDA_EN_LINEA = TIENDA_EN_LINEA;
 
   private readonly disponibilidad = inject(Disponibilidad);
   private readonly auth = inject(Auth);

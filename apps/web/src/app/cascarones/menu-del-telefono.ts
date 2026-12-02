@@ -56,16 +56,27 @@ import { Logotipo } from './logotipo';
 
         <nav aria-label="Principal" class="mt-6 grid gap-1">
           @for (item of navegacion(); track item.ruta) {
-            <a
-              [routerLink]="item.ruta"
-              routerLinkActive="bg-selected text-primary"
-              ariaCurrentWhenActive="page"
-              class="flex min-h-12 items-center rounded-lg px-3 font-display text-lg
-                     font-bold uppercase tracking-wide transition-colors hover:bg-muted"
-              (click)="cajon.close()"
-            >
-              {{ item.etiqueta }}
-            </a>
+            @if (item.externo) {
+              <a
+                [href]="item.ruta"
+                class="flex min-h-12 items-center rounded-lg px-3 font-display text-lg
+                       font-bold uppercase tracking-wide transition-colors hover:bg-muted"
+                (click)="cajon.close()"
+              >
+                {{ item.etiqueta }}
+              </a>
+            } @else {
+              <a
+                [routerLink]="item.ruta"
+                routerLinkActive="bg-selected text-primary"
+                ariaCurrentWhenActive="page"
+                class="flex min-h-12 items-center rounded-lg px-3 font-display text-lg
+                       font-bold uppercase tracking-wide transition-colors hover:bg-muted"
+                (click)="cajon.close()"
+              >
+                {{ item.etiqueta }}
+              </a>
+            }
           }
         </nav>
 
@@ -109,7 +120,8 @@ export class MenuDelTelefono {
   private readonly auth = inject(Auth);
   private readonly cajon = viewChild.required<MatSidenav>('cajon');
 
-  readonly navegacion = input.required<{ ruta: string; etiqueta: string }[]>();
+  /** `externo`: otro sitio, como la tienda en línea (T419); va con `href` y no con el router. */
+  readonly navegacion = input.required<{ ruta: string; etiqueta: string; externo?: boolean }[]>();
   /** Lo pide el botón del cascarón; el cajón lo baja al cerrarse. */
   readonly abierto = model(false);
 
