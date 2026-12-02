@@ -36,6 +36,12 @@ describe('POST /api/reservas — reserva de socio', () => {
   const NOMBRE_CANCHA = 'Cancha T22';
   const DOMINIO = '@t22.ejemplo.cl';
   const CONTRASENA = 'una-contrasena-larga-2026';
+
+  /** Al día por un año desde hoy: con una fecha fija, el socio caía en mora al pasar la gracia. */
+  const AL_DIA_HASTA = new Date(
+    hoyEnElClub().getTime() + 365 * 24 * 60 * 60 * 1000,
+  );
+
   // Lunes de agosto: sin cambio de hora de por medio. El club en UTC-4.
   // Y en el futuro: la API no reserva horas que ya empezaron. 2037 repite el
   // calendario de 2026, así que los días de la semana no cambian.
@@ -60,7 +66,7 @@ describe('POST /api/reservas — reserva de socio', () => {
             numeroSocio: `T22-${sufijo}`,
             estado: parche.estado ?? EstadoSocio.ACTIVO,
             fechaIngreso: new Date('2026-01-01'),
-            alDiaHasta: parche.alDiaHasta ?? new Date('2027-01-01'),
+            alDiaHasta: parche.alDiaHasta ?? AL_DIA_HASTA,
           },
         },
       },

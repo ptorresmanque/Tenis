@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 
 import { AppModule } from '../src/app.module';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
+import { hoyEnElClub } from '../src/comun/tiempo';
 import {
   ConceptoPago,
   EstadoInscripcionTorneo,
@@ -43,7 +44,17 @@ describe('ListaDeEspera.ofrecerCupos', () => {
 
   const MARCA = 'Copa de la lista de espera';
   const APELLIDO = 'DeLaFila';
-  const CIERRE = new Date('2027-11-25T00:00:00.000Z');
+
+  /**
+   * Un día contado desde hoy en el club. Con fechas fijas, la inscripción se cerraba sola el
+   * día que el cierre quedaba atrás: el torneo tiene que estar siempre por delante.
+   */
+  const enDias = (dias: number) =>
+    new Date(hoyEnElClub().getTime() + dias * 24 * 60 * 60 * 1000);
+  const INICIO = enDias(14);
+  /** El calendario se pide por año: desde el 18 de diciembre, el torneo cae en el que viene. */
+  const ANIO = INICIO.getUTCFullYear();
+  const CIERRE = enDias(7);
 
   /** Un torneo con una categoría de 4ª de `cupo` lugares, y su cuadro. */
   const crearCuadro = async ({
@@ -54,8 +65,8 @@ describe('ListaDeEspera.ofrecerCupos', () => {
     const torneo = await prisma.torneo.create({
       data: {
         nombre: `${MARCA} ${Date.now()}${Math.random()}`,
-        fechaInicio: new Date('2027-12-01T00:00:00.000Z'),
-        fechaFin: new Date('2027-12-07T00:00:00.000Z'),
+        fechaInicio: INICIO,
+        fechaFin: enDias(20),
         cierreInscripcion,
         cuadros: {
           create: { categoriaJuegoId: cuartaId, cupo, montoInscripcionClp },
@@ -595,7 +606,7 @@ describe('ListaDeEspera.ofrecerCupos', () => {
     it('**los cupos libres del sitio descuentan la oferta**', async () => {
       const { cuadro } = await ofrecido();
 
-      const torneo = (await app.get(TorneosPublicos).calendario(2027)).find(
+      const torneo = (await app.get(TorneosPublicos).calendario(ANIO)).find(
         (uno) => uno.id === cuadro.torneoId,
       );
 

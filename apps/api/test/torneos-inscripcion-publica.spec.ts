@@ -4,6 +4,7 @@ import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
+import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoTorneo } from '../src/generated/prisma/client';
 import { FALLOS_TOLERADOS, IntentosFallidos } from '../src/identidad/intentos';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -31,6 +32,14 @@ describe('POST /api/torneos/:id/inscripcion', () => {
 
   const MARCA = 'Copa abierta';
   const APELLIDO = 'DeLaCalle';
+
+  /**
+   * Un día contado desde hoy en el club. Con fechas fijas, la inscripción se cerraba sola el
+   * día que el cierre quedaba atrás: el torneo tiene que estar siempre por delante.
+   */
+  const enDias = (dias: number) =>
+    new Date(hoyEnElClub().getTime() + dias * 24 * 60 * 60 * 1000);
+
   const DOMINIO = '@abierta.ejemplo.cl';
   const CONTRASENA = 'una-contrasena-larga-2026';
 
@@ -73,9 +82,9 @@ describe('POST /api/torneos/:id/inscripcion', () => {
     const torneo = await prisma.torneo.create({
       data: {
         nombre: `${MARCA} ${Date.now()}`,
-        fechaInicio: new Date('2027-12-01T00:00:00.000Z'),
-        fechaFin: new Date('2027-12-07T00:00:00.000Z'),
-        cierreInscripcion: new Date('2027-11-25T00:00:00.000Z'),
+        fechaInicio: enDias(14),
+        fechaFin: enDias(20),
+        cierreInscripcion: enDias(7),
         ...extra,
         cuadros: {
           create: [
