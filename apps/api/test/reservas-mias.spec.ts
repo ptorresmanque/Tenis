@@ -38,6 +38,11 @@ describe('GET /api/reservas/mias, PATCH y DELETE', () => {
       .toISOString()
       .slice(0, 10);
 
+  /** Al día por un año desde hoy: con una fecha fija, el socio caía en mora al pasar la gracia. */
+  const AL_DIA_HASTA = new Date(
+    hoyEnElClub().getTime() + 365 * 24 * 60 * 60 * 1000,
+  );
+
   const crearCuenta = async (
     sufijo: string,
     conFichaDeSocio = true,
@@ -64,7 +69,7 @@ describe('GET /api/reservas/mias, PATCH y DELETE', () => {
         numeroSocio: `T24-${sufijo}`,
         estado: EstadoSocio.ACTIVO,
         fechaIngreso: new Date('2026-01-01'),
-        alDiaHasta: new Date('2027-01-01'),
+        alDiaHasta: AL_DIA_HASTA,
       },
       select: { id: true },
     });

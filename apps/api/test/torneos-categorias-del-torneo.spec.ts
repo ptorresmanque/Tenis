@@ -4,6 +4,7 @@ import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
+import { hoyEnElClub } from '../src/comun/tiempo';
 import { Superficie } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -28,6 +29,13 @@ describe('Torneos: las categorías de un torneo', () => {
   const DOMINIO = '@cuadros.ejemplo.cl';
   const CONTRASENA = 'una-contrasena-larga-2026';
   const MARCA = 'Copa de cuadros';
+
+  /**
+   * Un día contado desde hoy en el club. Con fechas fijas, la inscripción se cerraba sola el
+   * día que el cierre quedaba atrás: el torneo tiene que estar siempre por delante.
+   */
+  const enDias = (dias: number) =>
+    new Date(hoyEnElClub().getTime() + dias * 24 * 60 * 60 * 1000);
 
   const crearCuenta = async (sufijo: string, esAdmin = false) => {
     await request(app.getHttpServer())
@@ -99,9 +107,9 @@ describe('Torneos: las categorías de un torneo', () => {
       .send({
         nombre: `${MARCA} ${Date.now()}`,
         superficie: Superficie.ARCILLA,
-        fechaInicio: '2026-12-01',
-        fechaFin: '2026-12-07',
-        cierreInscripcion: '2026-11-25',
+        fechaInicio: enDias(14).toISOString().slice(0, 10),
+        fechaFin: enDias(20).toISOString().slice(0, 10),
+        cierreInscripcion: enDias(7).toISOString().slice(0, 10),
         tours: [{ tourId: tour.id, nivelId: tour.temporadas[0].niveles[0].id }],
       })
       .expect(201);
