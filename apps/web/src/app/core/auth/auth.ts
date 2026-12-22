@@ -31,6 +31,11 @@ export interface UsuarioActual {
    * gracia).
    */
   diasDeGraciaRestantes?: number | null;
+  /**
+   * La cuenta no aceptó la versión vigente de la política (T424). Opcional por lo mismo que los
+   * días de gracia: solo lo manda `GET /api/yo`.
+   */
+  debeAceptarPolitica?: boolean;
 }
 
 /**

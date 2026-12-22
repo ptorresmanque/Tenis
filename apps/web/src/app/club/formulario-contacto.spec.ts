@@ -1,6 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signal } from '@angular/core';
+
+import { Auth, UsuarioActual } from '../core/auth/auth';
+import { CONSENTIMIENTO } from '../core/consentimiento';
 import { valoresDe } from '../testing/elegir';
 import { Contacto } from './contacto.service';
 import { FormularioContacto } from './formulario-contacto';
@@ -18,12 +22,15 @@ describe('FormularioContacto', () => {
   let fixture: ComponentFixture<FormularioContacto>;
   let api: { enviar: ReturnType<typeof vi.fn> };
 
-  const montar = async () => {
+  const montar = async (usuario: Partial<UsuarioActual> | null = null) => {
     api = { enviar: vi.fn().mockResolvedValue({ id: 1 }) };
 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [{ provide: Contacto, useValue: api }],
+      providers: [
+        { provide: Contacto, useValue: api },
+        { provide: Auth, useValue: { usuario: signal(usuario) } },
+      ],
     });
 
     fixture = TestBed.createComponent(FormularioContacto);
@@ -38,6 +45,7 @@ describe('FormularioContacto', () => {
     campo.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
   };
+  const casilla = () => elemento().querySelector<HTMLInputElement>('input[type="checkbox"]');
   const enviar = async () => {
     elemento().querySelector('form')?.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
@@ -46,6 +54,7 @@ describe('FormularioContacto', () => {
 
   beforeEach(async () => {
     await montar();
+    casilla()?.click();
   });
 
   it('no pide cuenta: es la barrera que viene a sacar', () => {
@@ -63,8 +72,40 @@ describe('FormularioContacto', () => {
         tipo: 'SOCIO',
         nombre: 'Ana Interesada',
         email: 'ana@ejemplo.cl',
+        ...CONSENTIMIENTO,
       }),
     );
+  });
+
+  describe('el consentimiento (T424)', () => {
+    it('sin la casilla no manda nada, y conserva lo escrito', async () => {
+      await montar();
+      escribir('nombre', 'Ana Interesada');
+
+      await enviar();
+
+      expect(api.enviar).not.toHaveBeenCalled();
+      expect(elemento().textContent).toContain('Para seguir, marca la casilla.');
+      expect(elemento().querySelector<HTMLInputElement>('[name="nombre"]')?.value).toBe(
+        'Ana Interesada',
+      );
+    });
+
+    it('a quien ya aceptó con su cuenta no se la muestra, ni dice que la marcó', async () => {
+      await montar({ debeAceptarPolitica: false });
+
+      expect(casilla()).toBeNull();
+      await enviar();
+
+      expect(api.enviar).toHaveBeenCalledOnce();
+      expect(api.enviar.mock.calls[0][0]).not.toHaveProperty('aceptaPolitica');
+    });
+
+    it('a la cuenta que no aceptó la versión vigente sí se la muestra', async () => {
+      await montar({ debeAceptarPolitica: true });
+
+      expect(casilla()).not.toBeNull();
+    });
   });
 
   it('enviado, agradece y no deja mandar dos veces lo mismo', async () => {

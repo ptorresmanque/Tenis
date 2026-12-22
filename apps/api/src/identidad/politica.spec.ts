@@ -2,7 +2,11 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { exigirConsentimiento, VERSION_POLITICA } from './politica';
+import {
+  exigirConsentimiento,
+  TEXTOS_DE_CONSENTIMIENTO,
+  VERSION_POLITICA,
+} from './politica';
 
 /** El motivo que lee la web, o el error mismo si no es de los que se esperan. */
 function rechazo(cuerpo: unknown): unknown {
@@ -49,12 +53,22 @@ describe('la casilla del consentimiento (T423)', () => {
     });
   });
 
-  it('la versión de la API es la que muestra la página (CO7)', () => {
-    const pagina = readFileSync(
-      join(__dirname, '../../../web/src/app/club/privacidad.ts'),
+  it('la web muestra la misma versión y las mismas palabras que se guardan (CO7)', () => {
+    const web = readFileSync(
+      join(__dirname, '../../../web/src/app/core/consentimiento.ts'),
       'utf8',
     );
 
-    expect(/version = '([\d.]+)'/.exec(pagina)?.[1]).toBe(VERSION_POLITICA);
+    expect(/VERSION_POLITICA = '([\d.]+)'/.exec(web)?.[1]).toBe(
+      VERSION_POLITICA,
+    );
+    // Cada texto en su propia clave: así tampoco pueden quedar cruzados.
+    for (const [origen, texto] of Object.entries(TEXTOS_DE_CONSENTIMIENTO)) {
+      if (origen === 'GOOGLE' || origen === 'CUENTA') continue; // el mismo del registro
+
+      expect(web).toMatch(
+        new RegExp(`${origen}:\\s+'${texto.replace(/\./g, '\\.')}'`),
+      );
+    }
   });
 });

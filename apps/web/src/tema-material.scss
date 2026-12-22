@@ -485,6 +485,15 @@ html {
   margin-inline-start: calc((var(--mat-checkbox-state-layer-size, 40px) - 18px) / -2);
 }
 
+/* La del consentimiento ocupa varias líneas en el teléfono: Material centra el cuadro en todas, y
+   acá va con la primera. Los 8 px dejan esa línea de 24 centrada en los 40 del cuadro (T424). */
+app-casilla-de-consentimiento .mat-internal-form-field {
+  align-items: flex-start;
+}
+app-casilla-de-consentimiento .mdc-label {
+  padding-top: 8px;
+}
+
 /* El radio, igual que la casilla: su capa de estado de 40 px rodea un círculo de 20. Se corre el
    grupo y no cada radio: en fila, el primero calza con su columna y los demás conservan su aire;
    en columna, calzan todos (T250). Las tarjetas no se corren: su borde es la caja. */

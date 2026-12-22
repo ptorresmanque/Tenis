@@ -289,6 +289,7 @@ describe('Guards de autorización', () => {
         profesorId: null,
         // Al día: no hay gracia que contar (T381).
         diasDeGraciaRestantes: null,
+        debeAceptarPolitica: true,
       });
     });
 

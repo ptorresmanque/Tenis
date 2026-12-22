@@ -52,6 +52,26 @@ export function exigirConsentimiento(cuerpo: unknown): void {
   }
 }
 
+/** Los que valen por la cuenta entera: su casilla dice que es mayor de 18 y acepta la política. */
+const DE_CUENTA: OrigenConsentimiento[] = ['REGISTRO', 'GOOGLE', 'CUENTA'];
+
+/** Si la cuenta aceptó la versión vigente. Haber aceptado un contacto o una reserva no basta. */
+export async function aceptoLaPolitica(
+  db: Prisma.TransactionClient,
+  usuarioId: number,
+): Promise<boolean> {
+  const fila = await db.consentimiento.findFirst({
+    where: {
+      usuarioId,
+      versionPolitica: VERSION_POLITICA,
+      origen: { in: DE_CUENTA },
+    },
+    select: { id: true },
+  });
+
+  return fila !== null;
+}
+
 /** Deja la aceptación en la transacción de quien llama: una no puede quedar sin la otra. */
 export async function registrarConsentimiento(
   tx: Prisma.TransactionClient,
