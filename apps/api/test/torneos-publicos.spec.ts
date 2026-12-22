@@ -794,7 +794,10 @@ describe('GET /api/torneos/publicos', () => {
       expect(await sale('?anio=2027')).toBe(true);
     });
 
-    it('lo de un año que ya pasó no sale', async () => {
+    it('lo que ya terminó sale todo su año, y en el siguiente no', async () => {
+      jest.setSystemTime(new Date('2027-12-20T15:00:00Z'));
+      expect(await sale()).toBe(true);
+
       jest.setSystemTime(new Date('2028-01-02T15:00:00Z'));
 
       expect(await sale()).toBe(false);
