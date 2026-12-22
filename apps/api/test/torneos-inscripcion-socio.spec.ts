@@ -11,6 +11,7 @@ import { sembrarCategoriasDeJuego } from '../src/arranque';
 import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoSocio } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T129: el socio se inscribe sin llenar el formulario (punto 5 de la sexta parte).
@@ -50,6 +51,7 @@ describe('POST /api/torneos/:id/inscripcion-socio', () => {
     await request(servidor())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Javiera',

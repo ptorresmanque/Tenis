@@ -14,6 +14,7 @@ import {
   Superficie,
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T46: agendar una clase cierra la cancha.
@@ -62,6 +63,7 @@ describe('POST /api/admin/clases', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

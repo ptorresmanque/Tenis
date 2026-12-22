@@ -9,6 +9,7 @@ import {
   Superficie,
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T49: las entidades base de los torneos —jugadores y torneos—. La categoría de torneo,
@@ -34,6 +35,7 @@ describe('Torneos: jugadores y torneos', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

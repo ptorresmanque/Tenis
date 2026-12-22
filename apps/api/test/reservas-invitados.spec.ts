@@ -9,6 +9,7 @@ import {
   Superficie,
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T106. GET /api/reservas/mis-invitados: los invitados que el socio declaró en sus
@@ -33,6 +34,7 @@ describe('GET /api/reservas/mis-invitados', () => {
     await request(servidor())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

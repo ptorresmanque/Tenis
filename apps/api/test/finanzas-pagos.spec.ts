@@ -16,6 +16,7 @@ import {
   TipoCuota,
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T396 (`SPEC-panel.md` § Los pagos del club, F2–F5 y F9). Finanzas › Pagos junta en una lista
@@ -60,6 +61,7 @@ describe('Finanzas › Pagos (T396)', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

@@ -8,6 +8,7 @@ import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoTorneo } from '../src/generated/prisma/client';
 import { FALLOS_TOLERADOS, IntentosFallidos } from '../src/identidad/intentos';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T64: el jugador se inscribe solo, desde la calle y sin cuenta.
@@ -132,6 +133,7 @@ describe('POST /api/torneos/:id/inscripcion', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `jefa${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Jefa',

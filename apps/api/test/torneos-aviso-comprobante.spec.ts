@@ -13,6 +13,7 @@ import { EstadoSocio } from '../src/generated/prisma/client';
 import { CorreoSaliente, EnviadorCorreo } from '../src/identidad/correo';
 import { IntentosFallidos } from '../src/identidad/intentos';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T130: cuando llega un comprobante de transferencia, sale un correo a cada
@@ -110,6 +111,7 @@ describe('El aviso de un comprobante a los administradores', () => {
     await request(servidor())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: sufijo,

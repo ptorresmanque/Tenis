@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 
 import { web } from '../comun/urls';
 import { IntentosFallidos, VENTANA_MS } from './intentos';
+import { exigirConsentimiento } from './politica';
 import { leerCorreo, leerRegistro } from './registro.dto';
 import { RegistroService } from './registro.service';
 
@@ -20,7 +21,14 @@ export class RegistroController {
 
   @Post('registro')
   async registro(@Body() cuerpo: unknown): Promise<{ mensaje: string }> {
-    await this.servicio.registrar(leerRegistro(cuerpo));
+    const datos = leerRegistro(cuerpo);
+
+    // Antes de mirar si el correo tiene cuenta, para que la respuesta no lo diga. Y acá
+    // y no en `leerRegistro`, que también lee al primer admin en cada despliegue
+    // (`arranque.ts`): ahí no hay nadie marcando una casilla (T425).
+    exigirConsentimiento(cuerpo);
+
+    await this.servicio.registrar(datos);
 
     // La misma respuesta exista o no el correo. Un "ese correo ya está registrado"
     // le dice a cualquiera quién es socio del club con solo probar direcciones.

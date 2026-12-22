@@ -10,6 +10,7 @@ import {
   VERSION_POLITICA,
 } from '../src/identidad/politica';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T38: quién quiere asociarse, y el resto de los que escriben al club.
@@ -48,6 +49,7 @@ describe('POST /api/contacto y la bandeja del club', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,
@@ -167,7 +169,14 @@ describe('POST /api/contacto y la bandeja del club', () => {
   });
 
   describe('el consentimiento (T424)', () => {
-    /** La socia ya aceptó la política al crear su cuenta, o al entrar. */
+    // La socia, como una cuenta de antes de T425: creada sin aceptar nada.
+    beforeEach(() =>
+      prisma.consentimiento.deleteMany({
+        where: { usuario: { email: `socia${DOMINIO}` } },
+      }),
+    );
+
+    /** La socia acepta la política la próxima vez que entra (T426). */
     const laSociaAcepto = async () => {
       const { id } = await prisma.usuario.findUniqueOrThrow({
         where: { email: `socia${DOMINIO}` },

@@ -11,6 +11,7 @@ import {
   ProveedorGoogle,
 } from '../src/identidad/google/google.port';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T32. El alta de socio por correo.
@@ -140,13 +141,16 @@ describe('Alta de socio por correo', () => {
     });
 
   const registrarse = (email = INVITADO) =>
-    request(servidor()).post('/api/auth/registro').send({
-      email,
-      nombre: 'Camila',
-      apellido: 'Invitada',
-      telefono: '+56911112222',
-      contrasena: CONTRASENA,
-    });
+    request(servidor())
+      .post('/api/auth/registro')
+      .send({
+        ...CASILLA_MARCADA,
+        email,
+        nombre: 'Camila',
+        apellido: 'Invitada',
+        telefono: '+56911112222',
+        contrasena: CONTRASENA,
+      });
 
   /** Entra con la contraseña y devuelve lo que la API dice de esa persona. */
   const quienEs = async (email: string) => {

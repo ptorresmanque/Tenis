@@ -10,6 +10,7 @@ import {
   EstadoTorneo,
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T50: quién juega el torneo, con el cupo y la lista de espera.
@@ -42,6 +43,7 @@ describe('Inscripción a un torneo', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

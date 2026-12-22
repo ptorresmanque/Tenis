@@ -15,6 +15,7 @@ import {
 } from '../src/generated/prisma/client';
 import { FALLOS_TOLERADOS, IntentosFallidos } from '../src/identidad/intentos';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T66: el pago de la inscripción.
@@ -177,6 +178,7 @@ describe('El pago de la inscripción a un torneo', () => {
       await request(app.getHttpServer())
         .post('/api/auth/registro')
         .send({
+          ...CASILLA_MARCADA,
           email: `${sufijo}${DOMINIO}`,
           contrasena: CONTRASENA,
           nombre: sufijo,

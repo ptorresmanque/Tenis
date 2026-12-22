@@ -7,6 +7,7 @@ import { sembrarCategoriasDeJuego } from '../src/arranque';
 import { EstadoInscripcionTorneo } from '../src/generated/prisma/client';
 import { CorreoSaliente, EnviadorCorreo } from '../src/identidad/correo';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T132: al armar una categoría, cada inscrito recibe su primer rival (o el bye) y el
@@ -117,6 +118,7 @@ describe('El correo del cuadro armado', () => {
     await request(servidor())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `jefa${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Jefa',

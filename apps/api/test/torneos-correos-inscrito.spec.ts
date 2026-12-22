@@ -15,6 +15,7 @@ import { IntentosFallidos } from '../src/identidad/intentos';
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T131: los correos al inscrito (decisión 7 de la sexta parte). "Inscripción recibida" al
@@ -170,6 +171,7 @@ describe('Los correos al inscrito', () => {
       await request(servidor())
         .post('/api/auth/registro')
         .send({
+          ...CASILLA_MARCADA,
           email: `${sufijo}${DOMINIO}`,
           contrasena: CONTRASENA,
           nombre: sufijo === 'jefa' ? 'Jefa' : 'Javiera',

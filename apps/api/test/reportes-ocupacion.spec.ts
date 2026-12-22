@@ -10,6 +10,7 @@ import {
   Superficie,
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T58: cuánta cancha se usó y cuánta se desperdició.
@@ -62,7 +63,13 @@ describe('GET /api/admin/reportes/ocupacion', () => {
 
     await request(app.getHttpServer())
       .post('/api/auth/registro')
-      .send({ email, contrasena: CONTRASENA, nombre: sufijo, apellido: 'Ocu' })
+      .send({
+        ...CASILLA_MARCADA,
+        email,
+        contrasena: CONTRASENA,
+        nombre: sufijo,
+        apellido: 'Ocu',
+      })
       .expect(201);
 
     await prisma.usuario.update({ where: { email }, data: { esAdmin } });

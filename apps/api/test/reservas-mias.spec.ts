@@ -10,6 +10,7 @@ import {
 } from '../src/generated/prisma/client';
 import { hoyEnElClub } from '../src/comun/tiempo';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T24, la parte HTTP: mis reservas, moverlas y cancelarlas.
@@ -50,6 +51,7 @@ describe('GET /api/reservas/mias, PATCH y DELETE', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,
