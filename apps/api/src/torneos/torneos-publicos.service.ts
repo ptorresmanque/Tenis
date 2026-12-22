@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
-import { comoFechaCivil } from '../comun/tiempo';
+import { comoFechaCivil, hoyEnElClub } from '../comun/tiempo';
 import {
   EstadoInscripcionTorneo,
   EstadoPagoInscripcion,
@@ -203,13 +203,16 @@ export class TorneosPublicos {
   ) {}
 
   /**
-   * El calendario del año.
+   * El calendario de un año. Sin `anio`, el del año en curso **y lo que venga después**: la
+   * inscripción de un torneo de enero abre en diciembre, y cortar en el 31 lo escondía.
    */
-  calendario(anio: number): Promise<TorneoPublico[]> {
+  calendario(anio?: number): Promise<TorneoPublico[]> {
+    const desde = anio ?? hoyEnElClub().getUTCFullYear();
+
     return this.publicos({
       fechaInicio: {
-        gte: new Date(Date.UTC(anio, 0, 1)),
-        lt: new Date(Date.UTC(anio + 1, 0, 1)),
+        gte: new Date(Date.UTC(desde, 0, 1)),
+        ...(anio && { lt: new Date(Date.UTC(anio + 1, 0, 1)) }),
       },
     });
   }

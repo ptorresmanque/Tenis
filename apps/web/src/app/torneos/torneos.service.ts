@@ -362,7 +362,7 @@ export interface Foto {
 export class Torneos {
   private readonly http = inject(HttpClient);
 
-  /** El calendario del año, sin cuenta. */
+  /** El calendario, sin cuenta: el del año pedido o, sin `anio`, el actual y lo que viene. */
   calendario(anio?: number): Promise<TorneoPublico[]> {
     return firstValueFrom(
       this.http.get<TorneoPublico[]>('/api/torneos/publicos', {
