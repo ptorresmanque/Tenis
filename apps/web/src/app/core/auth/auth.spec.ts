@@ -76,6 +76,8 @@ describe('Auth', () => {
       responder(1, { id: 2 });
       await entrando;
       responder(0, null);
+      // La respuesta vieja se atiende un turno después: sin esperarlo, no se vería.
+      await new Promise((seguir) => setTimeout(seguir));
 
       expect(auth.usuario()).toEqual({ id: 2 });
     });

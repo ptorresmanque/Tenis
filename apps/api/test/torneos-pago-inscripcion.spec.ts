@@ -795,6 +795,7 @@ describe('El pago de la inscripción a un torneo', () => {
 
         expect((respuesta.body as { soltada: boolean }).soltada).toBe(false);
         expect(await sigueViva(id)).toBe(true);
+        expect(await aceptaciones(id)).toBe(1);
       });
 
       it('no suelta la transferencia de nadie', async () => {
@@ -805,6 +806,7 @@ describe('El pago de la inscripción a un torneo', () => {
         await soltar(token).expect(201);
 
         expect(await sigueViva(id)).toBe(true);
+        expect(await aceptaciones(id)).toBe(1);
       });
 
       it('**soltar el cupo devuelve la cuota del freno**', async () => {
