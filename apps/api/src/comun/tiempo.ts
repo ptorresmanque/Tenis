@@ -8,6 +8,17 @@
 export const ZONA_DEL_CLUB = 'America/Santiago';
 
 /**
+ * 'en-CA' da exactamente AAAA-MM-DD, que es lo que se necesita para rearmar la fecha. Uno
+ * solo para todos: armarlo cuesta mucho más que usarlo, y la grilla lo pide por bloque (T436).
+ */
+const FECHA_CIVIL = new Intl.DateTimeFormat('en-CA', {
+  timeZone: ZONA_DEL_CLUB,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
  * El día de hoy en el club, como medianoche UTC — la misma forma en que las
  * columnas `DATE` vuelven de la base, así que se pueden comparar directamente.
  *
@@ -16,15 +27,7 @@ export const ZONA_DEL_CLUB = 'America/Santiago';
  * de tiempo, todas las noches.
  */
 export function hoyEnElClub(ahora = new Date()): Date {
-  // 'en-CA' da exactamente AAAA-MM-DD, que es lo que se necesita para rearmarla.
-  const civil = new Intl.DateTimeFormat('en-CA', {
-    timeZone: ZONA_DEL_CLUB,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(ahora);
-
-  return new Date(`${civil}T00:00:00.000Z`);
+  return new Date(`${FECHA_CIVIL.format(ahora)}T00:00:00.000Z`);
 }
 
 const RELOJ = new Intl.DateTimeFormat('en-CA', {
@@ -137,6 +140,19 @@ export function fechaDelClub(fecha: string): Date {
 }
 
 /**
+ * Lo que `instanteEnElClub` ya convirtió, en milisegundos (T436).
+ *
+ * La grilla de un día pide las mismas pocas horas miles de veces —por bloque, por cancha
+ * y por franja—, y leer el calendario de zonas en cada una era casi todo lo que tardaba.
+ * No envejece: qué instante son las 19:00 de un día es un dato fijo, y si Chile cambia la
+ * regla, la nueva llega con una versión de Node y un reinicio.
+ */
+const YA_CONVERTIDOS = new Map<string, number>();
+
+/** La fecha la elige quien consulta: sin tope, la memoria crecería sin fin. */
+const MAX_YA_CONVERTIDOS = 5_000;
+
+/**
  * El instante en que el reloj del club marca `hora` del día `fecha`.
  *
  * Es el camino inverso de `hoyEnElClub` y el que sostiene toda la grilla: el admin
@@ -148,6 +164,23 @@ export function fechaDelClub(fecha: string): Date {
  *              siguiente, para el club que cierra a las doce.
  */
 export function instanteEnElClub(fecha: string, hora: string): Date {
+  const clave = `${fecha} ${hora}`;
+  let instante = YA_CONVERTIDOS.get(clave);
+
+  if (instante === undefined) {
+    instante = convertir(fecha, hora);
+    // Se vacía entero y no de a uno: rehacer las horas de un día cuesta nada.
+    if (YA_CONVERTIDOS.size >= MAX_YA_CONVERTIDOS) YA_CONVERTIDOS.clear();
+    YA_CONVERTIDOS.set(clave, instante);
+  }
+
+  // Una fecha nueva cada vez: `Date` se puede modificar, y una compartida la cambiaría
+  // para todos.
+  return new Date(instante);
+}
+
+/** La conversión de `instanteEnElClub`, en milisegundos y sin recordar nada. */
+function convertir(fecha: string, hora: string): number {
   const minutos = minutosDeReloj(hora);
   const dia = fechaDelClub(fecha);
 
@@ -169,9 +202,7 @@ export function instanteEnElClub(fecha: string, hora: string): Date {
 
   // Entre dos vueltas válidas del reloj, la primera. Si ninguna lo es, la hora no
   // existe —el domingo que adelanta se salta una— y se corre lo que saltó el reloj.
-  return new Date(
-    validos.length > 0 ? Math.min(...validos) : Math.max(primera, segunda),
-  );
+  return validos.length > 0 ? Math.min(...validos) : Math.max(primera, segunda);
 }
 
 /**
