@@ -19,7 +19,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
-import { diaEnPalabras, enPesos } from '../../catalogo-canchas/reloj-del-club';
+import { diaConAnioEnPalabras, enPesos, rangoDeDias } from '../../catalogo-canchas/reloj-del-club';
 import { nombreDeSuperficie } from '../../catalogo-canchas/superficies';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVacio } from '../../ui/estado-vacio';
@@ -142,7 +142,7 @@ import { eventosDeTorneos, publicar } from '../../seo/datos-estructurados';
                   <h2 class="titular mt-3 text-4xl sm:text-5xl">{{ torneo.nombre }}</h2>
 
                   <p class="mt-2 text-muted-foreground">
-                    {{ enPalabras(torneo.fechaInicio) }}–{{ enPalabras(torneo.fechaFin) }}
+                    {{ rangoDeDias(torneo.fechaInicio, torneo.fechaFin) }}
                     @if (torneo.superficie) {
                       · {{ superficie(torneo.superficie) }}
                     }
@@ -389,7 +389,8 @@ export class TorneosPublicos {
     loader: () => this.api.calendario(),
   });
 
-  protected readonly enPalabras = diaEnPalabras;
+  protected readonly enPalabras = diaConAnioEnPalabras;
+  protected readonly rangoDeDias = rangoDeDias;
   protected readonly superficie = nombreDeSuperficie;
 
   /** El precio de una categoría. Cero es gratis y se dice con la palabra. */

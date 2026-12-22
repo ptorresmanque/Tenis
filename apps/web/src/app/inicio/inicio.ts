@@ -664,7 +664,7 @@ export class Inicio {
   }
 
   /**
-   * El calendario del año, para quedarse solo con lo que se puede inscribir hoy.
+   * El calendario, para quedarse solo con lo que se puede inscribir hoy.
    *
    * Del mismo endpoint público que la página de torneos y sin uno nuevo: lo que la
    * portada muestra es un recorte de lo que ya se publica, y dos fuentes para el mismo
