@@ -76,6 +76,7 @@ export class DisponibilidadPublicaService {
     const canchas = await this.catalogo.canchas();
     const bloques = await this.conLasReservas(
       await this.catalogo.deVarias(canchas, fecha, duracionMin),
+      new Set(canchas.filter((c) => c.iluminacion).map((c) => c.id)),
       fecha,
       duracionMin,
       excluyendo,
@@ -93,10 +94,14 @@ export class DisponibilidadPublicaService {
     fecha: string,
     duracionMin: DuracionMin = 60,
   ): Promise<BloqueConEstado[]> {
+    const delCatalogo = await this.catalogo.de(canchaId, fecha, duracionMin);
+    const conLuz = await this.prisma.cancha.findMany({
+      where: { id: canchaId, iluminacion: true },
+      select: { id: true },
+    });
     const bloques = await this.conLasReservas(
-      new Map([
-        [canchaId, await this.catalogo.de(canchaId, fecha, duracionMin)],
-      ]),
+      new Map([[canchaId, delCatalogo]]),
+      new Set(conLuz.map((c) => c.id)),
       fecha,
       duracionMin,
     );
@@ -117,6 +122,7 @@ export class DisponibilidadPublicaService {
    */
   private async conLasReservas(
     porCancha: Map<number, BloqueDisponible[]>,
+    conLuz: ReadonlySet<number>,
     fecha: string,
     duracionMin: DuracionMin,
     excluyendo?: number,
@@ -138,22 +144,16 @@ export class DisponibilidadPublicaService {
     // El barrido va acá, al consultar disponibilidad, y no en un job programado
     // (`SPEC-pagos.md` § Expiración). Un cron es una pieza más que instalar y que
     // falla en silencio; acá corre justo cuando su resultado se va a usar.
-    await this.expirarPagosAbandonados(delDia);
+    await this.expiracion.barrerSiToca();
 
-    const [tomadas, { yaNoSeEnciende, duracionesSocioPico }] =
-      await Promise.all([
-        this.prisma.reserva.findMany({
-          where: {
-            ...delDia,
-            id: excluyendo === undefined ? undefined : { not: excluyendo },
-            estado: { in: ACTIVAS },
-          },
-          // Solo la cancha y los instantes: la grilla es pública y decir quién reservó
-          // sería publicar quién juega y cuándo, que no le importa a nadie más.
-          select: { canchaId: true, inicio: true, fin: true },
-        }),
-        this.loDelDia(fecha, excluyendo),
-      ]);
+    const tomadas = (await this.reservasVivas(delDia)).filter(
+      (reserva) => reserva.id !== excluyendo,
+    );
+    const { yaNoSeEnciende, duracionesSocioPico } = await this.loDelDia(
+      fecha,
+      conLuz,
+      excluyendo,
+    );
 
     const conEstado = (bloque: BloqueDisponible): BloqueConEstado => {
       const tomado = tomadas.some(
@@ -186,46 +186,69 @@ export class DisponibilidadPublicaService {
   /** El tope de luz del día y las duraciones del socio en prime. */
   private async loDelDia(
     fecha: string,
+    conLuz: ReadonlySet<number>,
     excluyendo?: number,
   ): Promise<LoDelDia> {
-    const [yaNoSeEnciende, configuracion] = await Promise.all([
-      lucesDelDia(this.prisma, fecha, { ignorarReservaId: excluyendo }),
-      this.prisma.configuracionClub.findFirstOrThrow({
-        select: { duracionesSocioPico: true },
-      }),
-    ]);
+    const {
+      topeCanchasConLuz: tope,
+      topeCanchasConLuzDesde: desde,
+      duracionesSocioPico,
+    } = await this.prisma.configuracionClub.findFirstOrThrow({
+      select: {
+        topeCanchasConLuz: true,
+        topeCanchasConLuzDesde: true,
+        duracionesSocioPico: true,
+      },
+    });
 
-    return { yaNoSeEnciende, ...configuracion };
+    return {
+      duracionesSocioPico,
+      yaNoSeEnciende:
+        tope === null
+          ? () => false
+          : await lucesDelDia(this.prisma, fecha, { tope, desde }, conLuz, {
+              ignorarReservaId: excluyendo,
+            }),
+    };
   }
 
   /**
-   * Expira las transacciones vencidas y libera las reservas que dependían de ellas.
+   * Las reservas que ocupan las canchas ese día, después de liberar las que esperaban un
+   * pago que ya expiró.
    *
-   * Son dos pasos y no uno porque `pagos` no sabe qué es una reserva: expira lo suyo
-   * y devuelve el control. Acá se traduce a bloques libres, que es lo que la grilla
-   * muestra.
+   * `pagos` no sabe qué es una reserva: expira lo suyo y devuelve el control. Acá se
+   * traduce a bloques libres, que es lo que la grilla muestra.
    *
    * **Se mira solo el día y las canchas que se están consultando.** La primera versión
    * traía todas las transacciones expiradas del sistema en cada carga de la grilla, y
    * esa lista solo crece: al año de funcionar, cada persona que abre la pantalla se
    * llevaría miles de filas para liberar, a lo sumo, una hora.
+   *
+   * **Lo que decide es el estado de la transacción, no si este barrido la expiró.** El
+   * barrido es global y casi siempre es de otra consulta: cortar cuando el propio no
+   * expiró nada dejaba la reserva PENDIENTE_PAGO y la hora tomada para siempre.
    */
-  private async expirarPagosAbandonados(
-    delDia: Prisma.ReservaWhereInput,
-  ): Promise<void> {
-    // **Sin cortar si este barrido no expiró nada.** El barrido es global y la
-    // liberación es del día que se consulta: si otra consulta expiró la transacción
-    // primero —otro día u otra cancha—, el corte dejaba la reserva PENDIENTE_PAGO y la
-    // hora tomada para siempre. Lo que decide es el estado de la transacción, que se
-    // mira abajo. El costo es una consulta indexada que casi siempre vuelve vacía.
-    await this.expiracion.barrer();
+  private async reservasVivas(delDia: Prisma.ReservaWhereInput) {
+    const leer = () =>
+      this.prisma.reserva.findMany({
+        where: { ...delDia, estado: { in: ACTIVAS } },
+        // Nada de quién reservó: la grilla es pública, y decirlo sería publicar quién
+        // juega y cuándo, que no le importa a nadie más.
+        select: {
+          id: true,
+          canchaId: true,
+          inicio: true,
+          fin: true,
+          estado: true,
+        },
+      });
 
-    const enEspera = await this.prisma.reserva.findMany({
-      where: { ...delDia, estado: EstadoReserva.PENDIENTE_PAGO },
-      select: { id: true },
-    });
+    const reservas = await leer();
+    const enEspera = reservas.filter(
+      (r) => r.estado === EstadoReserva.PENDIENTE_PAGO,
+    );
 
-    if (enEspera.length === 0) return;
+    if (enEspera.length === 0) return reservas;
 
     const sinPago = await this.prisma.transaccion.findMany({
       where: {
@@ -236,6 +259,8 @@ export class DisponibilidadPublicaService {
       select: { conceptoId: true },
     });
 
+    if (sinPago.length === 0) return reservas;
+
     // Una por una y por el repositorio, no con un `updateMany` propio: es el único
     // lugar que escribe `reserva` y así el aviso al panel del admin sale sin que haya
     // que acordarse acá. Con un `updateMany` suelto, el bloque volvía a la grilla
@@ -244,5 +269,9 @@ export class DisponibilidadPublicaService {
     for (const { conceptoId } of sinPago) {
       await this.reservas.expirar(conceptoId);
     }
+
+    // Se vuelve a leer en vez de descontarlas: si una se confirmó entre medio, `expirar`
+    // no la tocó y sigue ocupando su hora.
+    return leer();
   }
 }

@@ -49,6 +49,12 @@ export interface OcupacionNueva {
   fin: Date;
 }
 
+/** Cuántas canchas con luz a la vez, y desde qué hora se cuentan. */
+export interface Tope {
+  tope: number;
+  desde: string;
+}
+
 export interface OpcionesDelTope {
   /** La reserva que se mueve: su hora de antes no se cuenta contra la nueva. */
   ignorarReservaId?: number;
@@ -240,26 +246,17 @@ async function topeLleno(
 /**
  * Para la grilla de un día (T207): dice si un inicio de una cancha ya no cabe en el tope.
  *
- * Lee todo lo del día de una vez —cuatro consultas por día y no por bloque— porque la
- * grilla pregunta por cada inicio de cada cancha. Sin candados: muestra, no decide.
+ * Lee lo del día de una vez —dos consultas por día y no por bloque— porque la grilla
+ * pregunta por cada inicio de cada cancha. El tope y qué canchas tienen luz los trae quien
+ * llama, que ya los leyó (T432). Sin candados: muestra, no decide.
  */
 export async function lucesDelDia(
   db: Prisma.TransactionClient,
   fecha: string,
+  tope: Tope,
+  conLuz: ReadonlySet<number>,
   opciones: OpcionesDelTope = {},
 ): Promise<(ocupacion: OcupacionNueva) => boolean> {
-  const tope = await leerTope(db, false);
-
-  if (!tope) return () => false;
-
-  const conLuz = new Set(
-    (
-      await db.cancha.findMany({
-        where: { iluminacion: true },
-        select: { id: true },
-      })
-    ).map((c) => c.id),
-  );
   const ocupaciones = await ocupacionesConLuz(
     db,
     {
@@ -279,7 +276,7 @@ export async function lucesDelDia(
 async function leerTope(
   db: Prisma.TransactionClient,
   conCandado: boolean,
-): Promise<{ tope: number; desde: string } | null> {
+): Promise<Tope | null> {
   const [configuracion] = await db.$queryRaw<
     { tope: number | null; desde: string }[]
   >`SELECT tope_canchas_con_luz AS tope, tope_canchas_con_luz_desde AS desde
@@ -298,7 +295,7 @@ async function leerTope(
  */
 function excesoEn(
   ocupaciones: Ocupacion[],
-  tope: { tope: number; desde: string },
+  tope: Tope,
   { canchaId, inicio, fin }: OcupacionNueva,
 ): PeorInstante | null {
   const parte = parteLimitada(inicio, fin, tope.desde);

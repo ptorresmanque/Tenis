@@ -19,7 +19,9 @@ import {
   type BloqueConEstado,
   DisponibilidadPublicaService,
 } from '../src/reservas/disponibilidad-publica.service';
+import { EventosDeReserva } from '../src/reservas/eventos';
 import { sembrarCatalogo } from '../prisma/seed-catalogo';
+import { pasanLosSegundos } from './pasan-los-segundos';
 
 /**
  * T431. El día entero se lee con una sentencia por tabla, y responde lo mismo que antes
@@ -265,7 +267,10 @@ describe('La grilla del día: una lectura para todas las canchas', () => {
     });
   });
 
-  beforeEach(borrar);
+  beforeEach(async () => {
+    await borrar();
+    pasanLosSegundos();
+  });
 
   afterAll(async () => {
     await borrar();
@@ -393,20 +398,56 @@ describe('La grilla del día: una lectura para todas las canchas', () => {
     expect((await elDia(60)).A.join()).not.toContain('sin luz');
   });
 
-  it('**el número de sentencias no crece con las canchas**', async () => {
+  it('**10 sentencias o menos, con una cancha o con seis (DI1)**', async () => {
+    // Con lo más caro de un día normal: toca barrer, el tope de luz está encendido y hay
+    // alguien pagando.
     const contar = async () => {
+      pasanLosSegundos();
       sentencias = [];
       await servicio.delDia(DIA);
       return sentencias.length;
     };
 
-    await cancha('1', ['08:00', '22:00'], true);
+    const id = await cancha('1', ['08:00', '22:00'], true);
+    await reserva(id, '10:00', '11:00', {
+      hace: 1,
+      estado: EstadoTransaccion.PENDIENTE,
+    });
     const conUna = await contar();
     for (let n = 2; n <= 6; n++) {
       await cancha(String(n), ['08:00', '22:00'], true);
     }
 
     expect(conUna).toBeGreaterThan(0);
+    expect(conUna).toBeLessThanOrEqual(10);
     expect(await contar()).toBe(conUna);
+  });
+
+  it('**un pago recién vencido se libera cuando vuelve a tocar, y no antes**', async () => {
+    const id = await cancha('A', ['08:00', '22:00'], true);
+    await elDia(60); // Este barre.
+    await reserva(id, '10:00', '11:00', VENCIDO);
+
+    expect((await elDia(60)).A.join()).toContain('tomada');
+    pasanLosSegundos();
+    expect((await elDia(60)).A.join()).not.toContain('tomada');
+  });
+
+  it('**dos consultas a la vez liberan la hora una sola vez (DI5)**', async () => {
+    const id = await cancha('A', ['08:00', '22:00'], true);
+    const vencida = await reserva(id, '10:00', '11:00', VENCIDO);
+    let avisos = 0;
+    const suscripcion = modulo
+      .get(EventosDeReserva)
+      .flujo.subscribe(() => avisos++);
+
+    const grillas = await Promise.all([elDia(60), elDia(60)]);
+    suscripcion.unsubscribe();
+
+    for (const { A } of grillas) expect(A.join()).not.toContain('tomada');
+    expect(avisos).toBe(1);
+    expect(
+      await prisma.reserva.findUniqueOrThrow({ where: { id: vencida } }),
+    ).toMatchObject({ estado: EstadoReserva.EXPIRADA });
   });
 });
