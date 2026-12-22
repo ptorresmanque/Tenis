@@ -1,0 +1,72 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+
+import { OrigenConsentimiento, Prisma } from '../generated/prisma/client';
+
+/**
+ * La versión vigente de la política de privacidad (`SPEC-consentimiento-y-carga.md`).
+ *
+ * La página muestra la suya, en `apps/web/src/app/club/privacidad.ts`, y una prueba falla
+ * si no coinciden. **Subirla vuelve a pedir la aceptación a todas las cuentas:** por una
+ * coma no se sube.
+ */
+export const VERSION_POLITICA = '1.5';
+
+const DE_LA_CUENTA =
+  'Soy mayor de 18 años y acepto la política de privacidad del club.';
+
+/**
+ * Las palabras de cada casilla, que quedan guardadas con la aceptación. Las pone el
+ * servidor y no el navegador: si no, cada uno podría dejar escrito que aceptó otra cosa.
+ */
+export const TEXTOS_DE_CONSENTIMIENTO: Record<OrigenConsentimiento, string> = {
+  REGISTRO: DE_LA_CUENTA,
+  GOOGLE: DE_LA_CUENTA,
+  CUENTA: DE_LA_CUENTA,
+  RESERVA:
+    'Acepto que el club use mis datos para gestionar esta reserva, según su política de privacidad.',
+  TORNEO:
+    'Acepto la política de privacidad y que se publiquen el nombre, los resultados, las fotos y las transmisiones de los partidos. Si inscribo a un menor de edad, soy su madre, padre o tutor.',
+  CONTACTO:
+    'Acepto que el club use mis datos para responderme, según su política de privacidad.',
+};
+
+/**
+ * La casilla marcada y con la versión vigente, o un error.
+ *
+ * La versión se mira primero: una pestaña abierta antes del despliegue no manda ninguna, y
+ * pedirle que marque una casilla que no tiene en pantalla la dejaría sin salida.
+ */
+export function exigirConsentimiento(cuerpo: unknown): void {
+  const datos = (cuerpo ?? {}) as Record<string, unknown>;
+
+  if (datos.versionPolitica !== VERSION_POLITICA) {
+    throw new ConflictException({
+      motivo: 'POLITICA_CAMBIO',
+      message:
+        'La política de privacidad cambió. Recarga la página y léela de nuevo.',
+    });
+  }
+
+  if (datos.aceptaPolitica !== true) {
+    throw new BadRequestException('Para seguir, marca la casilla.');
+  }
+}
+
+/** Deja la aceptación en la transacción de quien llama: una no puede quedar sin la otra. */
+export async function registrarConsentimiento(
+  tx: Prisma.TransactionClient,
+  datos: {
+    origen: OrigenConsentimiento;
+    usuarioId?: number;
+    /** La reserva, la inscripción o la consulta. */
+    referenciaId?: number;
+  },
+): Promise<void> {
+  await tx.consentimiento.create({
+    data: {
+      ...datos,
+      versionPolitica: VERSION_POLITICA,
+      texto: TEXTOS_DE_CONSENTIMIENTO[datos.origen],
+    },
+  });
+}

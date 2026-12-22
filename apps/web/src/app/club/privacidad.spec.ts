@@ -68,12 +68,18 @@ describe('Política de privacidad', () => {
     ['el cupón de socio de la tienda', 'cupón de socio'],
     ['la tienda en línea del club', 'tienda.fedal.cl'],
     ['cuánto queda el correo en la lista de la tienda', 'Correo en la lista de socios'],
+    // Versión 1.5 (T423): queda registro de lo que cada uno acepta.
+    ['que se guarda lo que aceptaste', 'Aceptas esta política'],
+    ['qué se guarda de la aceptación', 'las palabras exactas de la casilla'],
+    ['que no se guarda la IP con la aceptación', 'Junto con eso no guardamos tu dirección IP'],
+    ['cuánto se guarda la aceptación', 'El mismo tiempo que lo que aceptaste'],
+    ['cómo retirar el consentimiento de la cuenta', 'Si retiras el de tu cuenta'],
   ])('nombra %s', (_, frase) => {
     expect(texto()).toContain(frase);
   });
 
-  it('la versión 1.4 es la que nombra lo nuevo', () => {
-    expect(texto()).toContain('Versión 1.4');
+  it('la versión 1.5 es la que nombra lo nuevo', () => {
+    expect(texto()).toContain('Versión 1.5');
   });
 
   it('la oposición y la portabilidad van como compromiso del club, no como derecho legal', () => {

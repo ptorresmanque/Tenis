@@ -245,9 +245,10 @@ interface Tratamiento {
         </li>
         <li><strong>Bloqueo:</strong> que dejemos de usarlos por un tiempo, sin borrarlos.</li>
         <li>
-          <strong>Retirar tu consentimiento</strong> para la publicación en torneos. Desde ese
-          momento retiramos tus fotos y dejamos de publicar tus transmisiones; los resultados ya
-          publicados se mantienen como parte del registro del torneo.
+          <strong>Retirar tu consentimiento.</strong> Si retiras el de la publicación en torneos,
+          desde ese momento retiramos tus fotos y dejamos de publicar tus transmisiones; los
+          resultados ya publicados se mantienen como parte del registro del torneo. Si retiras el de
+          tu cuenta, la cerramos y eliminamos tus datos, salvo los que la ley nos obliga a guardar.
         </li>
       </ul>
       <p class="mt-3">Además, aunque la ley no nos obliga, puedes pedirnos:</p>
@@ -279,11 +280,21 @@ interface Tratamiento {
 })
 export class Privacidad {
   /** Cambiar el texto es subir la versión y la fecha. */
-  protected readonly version = '1.4';
-  protected readonly vigenteDesde = '1 de diciembre de 2026';
+  protected readonly version = '1.5';
+  protected readonly vigenteDesde = '22 de diciembre de 2026';
   protected readonly correo = 'contacto@fedal.cl';
 
   protected readonly tratamientos: Tratamiento[] = [
+    {
+      cuando: 'Aceptas esta política',
+      datos:
+        'Qué aceptaste, con las palabras exactas de la casilla; la versión de esta política, y ' +
+        'el día y la hora. Junto con eso no guardamos tu dirección IP ni qué navegador usas.',
+      paraQue:
+        'Tener constancia de que nos diste tu consentimiento cuando creas tu cuenta, reservas ' +
+        'sin ser socio, te inscribes en un torneo o nos escribes.',
+      base: 'La Ley 19.628 (artículo 4), que pide que tu consentimiento conste por escrito.',
+    },
     {
       cuando: 'Creas tu cuenta',
       datos:
@@ -355,7 +366,7 @@ export class Privacidad {
         'ranking, las fotos y las transmisiones.',
       base:
         'Contrato (la inscripción) y tu consentimiento para la publicación, que das al ' +
-        'inscribirte. El formulario de inscripción te lo informa.',
+        'inscribirte, marcando la casilla del formulario.',
     },
     {
       cuando: 'Juegas partidos internos con otros socios',
@@ -399,6 +410,10 @@ export class Privacidad {
       '1 año desde la reserva. El registro del pago se guarda los 6 años.',
     ],
     ['Mensajes del formulario de contacto', '1 año desde que te respondemos.'],
+    [
+      'Registro de lo que aceptaste',
+      'El mismo tiempo que lo que aceptaste: tu cuenta, tu reserva, tu inscripción o tu mensaje.',
+    ],
     ['Resultados y ranking de torneos', 'Mientras exista el historial deportivo del club.'],
     [
       'Partidos internos y ranking interno',
