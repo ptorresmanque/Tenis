@@ -11,6 +11,7 @@ import {
 import { NOMBRE_COOKIE } from '../src/identidad/sesion/cookie';
 import { SesionService } from '../src/identidad/sesion/sesion.service';
 import {
+  registrarConsentimiento,
   TEXTOS_DE_CONSENTIMIENTO,
   VERSION_POLITICA,
 } from '../src/identidad/politica';
@@ -238,7 +239,21 @@ describe('Entrar con Google', () => {
       ).toBe(1);
     });
 
-    it('conserva la contraseña si el correo ya estaba verificado', async () => {
+    it('**vuelve a pedir la política: la casilla la marcó quien la registró**', async () => {
+      const previo = await registrarSinVerificar();
+      await registrarConsentimiento(prisma, {
+        origen: 'REGISTRO',
+        usuarioId: previo.id,
+      });
+
+      await entrarConGoogle();
+
+      expect(
+        await prisma.consentimiento.count({ where: { usuarioId: previo.id } }),
+      ).toBe(0);
+    });
+
+    it('conserva la contraseña y lo aceptado si el correo ya estaba verificado', async () => {
       const previo = await prisma.usuario.create({
         data: {
           email,
@@ -249,8 +264,16 @@ describe('Entrar con Google', () => {
         },
       });
 
+      await registrarConsentimiento(prisma, {
+        origen: 'REGISTRO',
+        usuarioId: previo.id,
+      });
+
       await entrarConGoogle();
 
+      expect(
+        await prisma.consentimiento.count({ where: { usuarioId: previo.id } }),
+      ).toBe(1);
       // Acá la misma persona demostró el correo por dos caminos: no hay motivo
       // para quitarle la contraseña que venía usando.
       const [usuario] = await usuarios();

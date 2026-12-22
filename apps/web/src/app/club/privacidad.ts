@@ -275,7 +275,8 @@ interface Tratamiento {
       <h2 class="titular mt-10 text-3xl sm:text-4xl">9. Cambios a esta política</h2>
       <p class="mt-3">
         Si cambiamos esta política, publicaremos la nueva versión aquí con su fecha. Si el cambio es
-        importante, además te avisaremos por correo.
+        importante, además te avisaremos por correo. Si tienes cuenta, te pediremos que aceptes la
+        nueva versión antes de seguir usándola.
       </p>
     </article>
   `,
@@ -293,8 +294,8 @@ export class Privacidad {
         'Qué aceptaste, con las palabras exactas de la casilla; la versión de esta política, y ' +
         'el día y la hora. Junto con eso no guardamos tu dirección IP ni qué navegador usas.',
       paraQue:
-        'Tener constancia de que nos diste tu consentimiento cuando creas tu cuenta, reservas ' +
-        'sin ser socio, te inscribes en un torneo o nos escribes.',
+        'Tener constancia de que nos diste tu consentimiento cuando creas tu cuenta o entras a ' +
+        'una que ya tenías, reservas sin ser socio, te inscribes en un torneo o nos escribes.',
       base: 'La Ley 19.628 (artículo 4), que pide que tu consentimiento conste por escrito.',
     },
     {

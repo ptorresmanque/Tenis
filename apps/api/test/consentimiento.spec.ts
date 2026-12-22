@@ -63,19 +63,22 @@ describe('registrarConsentimiento', () => {
     ).toBe(0);
   });
 
-  it('se borra con la cuenta', async () => {
+  it('borrar la cuenta no se lleva la prueba de una reserva: queda sin nombre', async () => {
     const usuario = await prisma.usuario.create({
       data: { email: EMAIL, nombre: 'Ana', apellido: 'Prueba' },
     });
     await registrarConsentimiento(prisma, {
-      origen: 'REGISTRO',
+      origen: 'RESERVA',
       usuarioId: usuario.id,
+      referenciaId: REFERENCIA,
     });
 
     await prisma.usuario.delete({ where: { id: usuario.id } });
 
     expect(
-      await prisma.consentimiento.count({ where: { usuarioId: usuario.id } }),
-    ).toBe(0);
+      await prisma.consentimiento.findMany({
+        where: { referenciaId: REFERENCIA },
+      }),
+    ).toMatchObject([{ usuarioId: null }]);
   });
 });

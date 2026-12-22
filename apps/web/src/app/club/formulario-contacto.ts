@@ -8,7 +8,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { errorDelCampo, proveerCampos } from '../ui/campos';
 import { Auth } from '../core/auth/auth';
 import { CONSENTIMIENTO } from '../core/consentimiento';
-import { mensajeDelServidor } from '../core/errores';
+import { FALTA_LA_CASILLA, mensajeDelServidor, pideLaCasilla } from '../core/errores';
 import { Aviso } from '../ui/aviso';
 import { CasillaDeConsentimiento } from '../ui/casilla-de-consentimiento';
 import { Contacto, TipoSolicitud } from './contacto.service';
@@ -204,6 +204,12 @@ export class FormularioContacto {
       this.enviado.set(true);
       Object.assign(this.datos, enBlanco(this.tipoInicial()));
     } catch (falla) {
+      if (!casilla && pideLaCasilla(falla)) {
+        await this.auth.refrescar();
+        this.error.set(FALTA_LA_CASILLA);
+        return;
+      }
+
       // El del servidor: "Deja un correo o un teléfono" dice qué corregir, y el 429
       // dice cuánto esperar. Las dos frases están escritas para leerse.
       this.error.set(

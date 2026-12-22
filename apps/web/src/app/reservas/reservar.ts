@@ -27,6 +27,7 @@ import { MatInput } from '@angular/material/input';
 
 import { errorDelCampo, proveerCampos } from '../ui/campos';
 import { Auth } from '../core/auth/auth';
+import { FALTA_LA_CASILLA, pideLaCasilla } from '../core/errores';
 import { CONSENTIMIENTO } from '../core/consentimiento';
 import { irAPagar } from '../core/pagos/ir-a-pagar';
 import { BloqueDisponible, Cancha } from '../catalogo-canchas/disponibilidad';
@@ -376,6 +377,12 @@ export class Reservar {
         irAPagar(pago);
       }
     } catch (falla) {
+      if (!casilla && pideLaCasilla(falla)) {
+        await this.auth.refrescar();
+        this.error.set(FALTA_LA_CASILLA);
+        return;
+      }
+
       this.error.set(mensajeDeRechazo(falla).mensaje);
     } finally {
       this.enviando.set(false);

@@ -1,4 +1,14 @@
 /**
+ * El servidor pide la casilla y la pantalla no la mostraba: la sesión con que ya se había
+ * aceptado venció. Se relee la sesión, la casilla aparece, y esto dice qué hacer con ella.
+ */
+export const FALTA_LA_CASILLA = 'Para seguir, lee la política y marca la casilla.';
+
+export function pideLaCasilla(falla: unknown): boolean {
+  return (falla as { error?: { motivo?: string } } | null)?.error?.motivo === 'POLITICA_CAMBIO';
+}
+
+/**
  * El mensaje que mandó el servidor, listo para mostrar.
  *
  * Se prefiere al genérico porque dice qué arreglar: "Ya hay una cancha con ese

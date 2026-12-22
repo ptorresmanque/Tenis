@@ -106,6 +106,18 @@ describe('AceptarPolitica', () => {
     expect(pasos).toEqual([]);
   });
 
+  it('**si la sesión venció, lleva a entrar y conserva a dónde iba**', async () => {
+    (await aceptar()).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    // Relee la sesión antes de navegar: si no, `/entrar` lo devolvería por tenerla abierta.
+    await vi.waitFor(() =>
+      expect(pasos).toEqual([
+        'releer la sesión',
+        `ir a /entrar?volver=${encodeURIComponent('/mi-cuenta/cuota?pago=listo')}`,
+      ]),
+    );
+  });
+
   it('quien no quiere aceptar puede escribir al club o cerrar la sesión', async () => {
     expect(elemento().querySelector('a[href="mailto:contacto@fedal.cl"]')).not.toBeNull();
 

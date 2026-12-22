@@ -134,7 +134,8 @@ describe('Reservar', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        { provide: Auth, useValue: { usuario } },
+        // Releer la sesión que venció: ya no hay nadie.
+        { provide: Auth, useValue: { usuario, refrescar: async () => usuario.set(null) } },
         { provide: Reservas, useValue: reservas },
       ],
     });
@@ -535,6 +536,21 @@ describe('Reservar', () => {
         expect.objectContaining(CONSENTIMIENTO),
       );
       expect(texto()).toContain('La política cambió. Recarga la página.');
+    });
+
+    it('**si la sesión venció, aparece la casilla y no se pierde lo escrito**', async () => {
+      usuario.set({ socioId: null, debeAceptarPolitica: false });
+      const fixture = await listo();
+      expect(casilla()).toBeNull();
+
+      await enviar(fixture);
+      await fixture.whenStable();
+
+      expect(casilla()).not.toBeNull();
+      expect(texto()).toContain('Para seguir, lee la política y marca la casilla.');
+      expect(contenido().querySelector<HTMLInputElement>('#nombre')!.value).toBe(
+        'Camila Visitante',
+      );
     });
 
     it('no se le pide al socio, ni a quien ya aceptó con su cuenta', async () => {

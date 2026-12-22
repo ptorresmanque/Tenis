@@ -34,17 +34,21 @@ export const TEXTOS_DE_CONSENTIMIENTO: Record<OrigenConsentimiento, string> = {
  * La casilla marcada y con la versión vigente, o un error.
  *
  * La versión se mira primero: una pestaña abierta antes del despliegue no manda ninguna, y
- * pedirle que marque una casilla que no tiene en pantalla la dejaría sin salida.
+ * pedirle que marque una casilla que no tiene en pantalla la dejaría sin salida. A esa se le
+ * responde 400 y no 409, porque el registro de antes solo muestra el mensaje de los 400.
  */
 export function exigirConsentimiento(cuerpo: unknown): void {
   const datos = (cuerpo ?? {}) as Record<string, unknown>;
 
   if (datos.versionPolitica !== VERSION_POLITICA) {
-    throw new ConflictException({
+    const respuesta = {
       motivo: 'POLITICA_CAMBIO',
       message:
         'La política de privacidad cambió. Recarga la página y léela de nuevo.',
-    });
+    };
+    throw datos.versionPolitica === undefined
+      ? new BadRequestException(respuesta)
+      : new ConflictException(respuesta);
   }
 
   if (datos.aceptaPolitica !== true) {
@@ -112,6 +116,33 @@ export async function registrarConsentimiento(
       versionPolitica: VERSION_POLITICA,
       texto: TEXTOS_DE_CONSENTIMIENTO[datos.origen],
     },
+  });
+}
+
+/**
+ * Olvida lo aceptado con la cuenta cuando pasa a manos de quien probó que el correo es suyo:
+ * la casilla la marcó otra persona, y a la dueña hay que preguntarle. Lo de una reserva o un
+ * torneo se queda, porque respalda lo que se hizo en ese momento.
+ */
+export async function olvidarAceptacionDeLaCuenta(
+  tx: Prisma.TransactionClient,
+  usuarioId: number,
+): Promise<void> {
+  await tx.consentimiento.deleteMany({
+    where: { usuarioId, origen: { in: DE_CUENTA } },
+  });
+}
+
+/**
+ * Lo aceptado al inscribirse se guarda mientras exista la inscripción. Va en la transacción que
+ * las borra, porque `referenciaId` no tiene clave foránea que lo haga sola.
+ */
+export async function borrarAceptacionDeInscripciones(
+  tx: Prisma.TransactionClient,
+  inscripciones: number[],
+): Promise<void> {
+  await tx.consentimiento.deleteMany({
+    where: { origen: 'TORNEO', referenciaId: { in: inscripciones } },
   });
 }
 

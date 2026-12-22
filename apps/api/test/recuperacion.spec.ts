@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { hashear } from '../src/identidad/contrasena';
 import { CorreoSaliente, EnviadorCorreo } from '../src/identidad/correo';
 import { IntentosFallidos } from '../src/identidad/intentos';
+import { registrarConsentimiento } from '../src/identidad/politica';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -186,6 +187,27 @@ describe('Recuperación de contraseña', () => {
 
     const usuario = await prisma.usuario.findUnique({ where: { email } });
     expect(usuario?.emailVerificado).toBe(true);
+  });
+
+  it.each([
+    ['sin verificar, lo aceptado se vuelve a pedir', false, 0],
+    ['ya verificada, lo aceptado sigue valiendo', true, 1],
+  ])('**la cuenta %s**', async (_, emailVerificado, quedan) => {
+    const { id } = await prisma.usuario.update({
+      where: { email },
+      data: { emailVerificado },
+    });
+    await registrarConsentimiento(prisma, {
+      origen: 'REGISTRO',
+      usuarioId: id,
+    });
+    await pedir(email);
+
+    await restablecer(tokenDelUltimoCorreo(), NUEVA).expect(204);
+
+    expect(
+      await prisma.consentimiento.count({ where: { usuarioId: id } }),
+    ).toBe(quedan);
   });
 
   it('quien entraba solo con Google puede elegir una contraseña', async () => {

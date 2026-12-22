@@ -646,7 +646,7 @@ describe('POST /api/torneos/:id/inscripcion', () => {
       // Llega de la calle: puede ser cualquier cosa, incluida nada.
       await inscribirse({ ...CASILLA_MARCADA }).expect(400);
       // Sin la casilla ni su versión, el formulario es de antes: se pide recargar (T429).
-      await inscribirse({}).expect(409);
+      await inscribirse({}).expect(400);
     });
   });
 
@@ -685,7 +685,7 @@ describe('POST /api/torneos/:id/inscripcion', () => {
     it.each([
       ['sin marcarla', { aceptaPolitica: false }, 400],
       ['con otra versión', { versionPolitica: '1.4' }, 409],
-      ['desde una pestaña de antes', { versionPolitica: undefined }, 409],
+      ['desde una pestaña de antes', { versionPolitica: undefined }, 400],
     ])(
       '**%s no hay inscripción ni jugador** (CO5)',
       async (_, extra, estado) => {

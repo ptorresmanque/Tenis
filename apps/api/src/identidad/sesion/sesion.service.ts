@@ -111,15 +111,6 @@ export class SesionService {
     return sesion.usuario;
   }
 
-  /**
-   * Echa a un usuario de todas partes. La usa la vinculación con Google cuando
-   * anula una contraseña que nadie demostró ser suya: sin esto, quien la había
-   * puesto conserva la sesión que ya tenía abierta.
-   */
-  async cerrarTodasDe(usuarioId: number): Promise<void> {
-    await this.prisma.sesion.deleteMany({ where: { usuarioId } });
-  }
-
   async cerrar(token: string): Promise<void> {
     // deleteMany y no delete: cerrar una sesión que ya no está no es un error.
     await this.prisma.sesion.deleteMany({

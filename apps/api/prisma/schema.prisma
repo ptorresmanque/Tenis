@@ -80,7 +80,10 @@ enum OrigenConsentimiento {
 }
 
 /// Lo que alguien aceptó, cuándo y en qué versión (T423, `SPEC-consentimiento-y-carga.md`).
-/// Solo se agregan filas, nunca se editan.
+/// Una fila nunca se edita. Se borra solo cuando desaparece lo que respalda: la inscripción que se
+/// abandonó sin pagar, o lo aceptado con una cuenta que pasa a manos de la dueña del correo. Quien
+/// borre una cuenta borra también las suyas de `REGISTRO`, `GOOGLE` y `CUENTA`; las de una reserva
+/// o un torneo quedan sin nombre, por el `SetNull`.
 model Consentimiento {
   id              Int                  @id @default(autoincrement())
   origen          OrigenConsentimiento
@@ -94,7 +97,7 @@ model Consentimiento {
   referenciaId    Int?                 @map("referencia_id")
   aceptadoEn      DateTime             @default(now()) @map("aceptado_en")
 
-  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
 
   @@index([usuarioId, versionPolitica])
   @@index([origen, referenciaId])

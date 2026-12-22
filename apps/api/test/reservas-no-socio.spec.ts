@@ -181,8 +181,10 @@ describe('Reserva de no-socio con pago', () => {
       });
 
     it('**sin la casilla no hay reserva ni cobro, y la hora sigue libre** (CO5)', async () => {
+      const cobros = await prisma.transaccion.count();
       const respuesta = await reservarYPagar({ aceptaPolitica: false });
 
+      expect(await prisma.transaccion.count()).toBe(cobros);
       expect(respuesta.status).toBe(400);
       expect(respuesta.body).toMatchObject({
         message: 'Para seguir, marca la casilla.',
@@ -194,7 +196,7 @@ describe('Reserva de no-socio con pago', () => {
     it('una pestaña abierta antes del cambio pide recargar', async () => {
       const respuesta = await reservarYPagar({ versionPolitica: undefined });
 
-      expect(respuesta.status).toBe(409);
+      expect(respuesta.status).toBe(400);
       expect(respuesta.body.motivo).toBe('POLITICA_CAMBIO');
       expect(await prisma.reserva.count({ where: { canchaId } })).toBe(0);
     });
@@ -209,6 +211,22 @@ describe('Reserva de no-socio con pago', () => {
           usuarioId: null,
         },
       ]);
+    });
+
+    it('**si no se puede guardar lo que aceptó, no hay reserva**', async () => {
+      const texto = jest.replaceProperty(
+        TEXTOS_DE_CONSENTIMIENTO,
+        'RESERVA',
+        'x'.repeat(501),
+      );
+      try {
+        expect((await reservarYPagar()).status).toBe(500);
+      } finally {
+        texto.restore();
+      }
+
+      expect(await prisma.reserva.count({ where: { canchaId } })).toBe(0);
+      expect(await bloqueLibre()).toBe(true);
     });
 
     it('si la hora ya estaba tomada, no queda una aceptación suelta', async () => {

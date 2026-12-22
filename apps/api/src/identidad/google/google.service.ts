@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../prisma/prisma.service';
-import { registrarConsentimiento } from '../politica';
+import {
+  olvidarAceptacionDeLaCuenta,
+  registrarConsentimiento,
+} from '../politica';
 import { SesionService } from '../sesion/sesion.service';
 import { InvitacionesService } from '../socios/invitaciones.service';
 import { PerfilGoogle } from './google.port';
@@ -77,21 +80,26 @@ export class GoogleService {
       // alguien que jamás demostró ser el dueño del correo: cualquiera pudo
       // registrarlo y esperar. Esa contraseña se anula y sus sesiones se cierran,
       // así que la cuenta queda en manos de quien Google acaba de confirmar. El
-      // dueño puede fijar una contraseña nueva por el flujo de recuperación.
+      // dueño puede fijar una contraseña nueva por el flujo de recuperación. Por lo
+      // mismo se le vuelve a pedir la política: la casilla la marcó quien registró.
       const contrasenaSinDueñoProbado = !porEmail.emailVerificado;
 
-      await this.prisma.usuario.update({
-        where: { id: porEmail.id },
-        data: {
-          googleId: perfil.googleId,
-          emailVerificado: true,
-          ...(contrasenaSinDueñoProbado ? { passwordHash: null } : {}),
-        },
-      });
+      // Todo junto: a medias, la cuenta quedaría verificada y con lo del otro adentro.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.usuario.update({
+          where: { id: porEmail.id },
+          data: {
+            googleId: perfil.googleId,
+            emailVerificado: true,
+            ...(contrasenaSinDueñoProbado ? { passwordHash: null } : {}),
+          },
+        });
 
-      if (contrasenaSinDueñoProbado) {
-        await this.sesiones.cerrarTodasDe(porEmail.id);
-      }
+        if (contrasenaSinDueñoProbado) {
+          await tx.sesion.deleteMany({ where: { usuarioId: porEmail.id } });
+          await olvidarAceptacionDeLaCuenta(tx, porEmail.id);
+        }
+      });
 
       return porEmail.id;
     }

@@ -186,14 +186,30 @@ describe('Registro con email y contraseña', () => {
       expect(enviados).toHaveLength(0);
     });
 
-    it('un formulario abierto antes del cambio recibe 409, para que recargue', async () => {
+    it('un formulario abierto antes del cambio recibe 400, para que recargue', async () => {
       const respuesta = await registrar({
         ...cuerpoValido,
         aceptaPolitica: undefined,
         versionPolitica: undefined,
-      }).expect(409);
+      }).expect(400);
 
       expect(respuesta.body).toMatchObject({ motivo: 'POLITICA_CAMBIO' });
+      expect(await prisma.usuario.count({ where: { email } })).toBe(0);
+    });
+
+    it('**si no se puede guardar lo que aceptó, tampoco queda la cuenta**', async () => {
+      // Más largo que la columna: falla de verdad, en la base.
+      const texto = jest.replaceProperty(
+        TEXTOS_DE_CONSENTIMIENTO,
+        'REGISTRO',
+        'x'.repeat(501),
+      );
+      try {
+        await registrar(cuerpoValido).expect(500);
+      } finally {
+        texto.restore();
+      }
+
       expect(await prisma.usuario.count({ where: { email } })).toBe(0);
     });
 

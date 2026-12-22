@@ -210,8 +210,8 @@ describe('POST /api/contacto y la bandeja del club', () => {
       expect(await bandeja()).toHaveLength(0);
     });
 
-    it('un formulario abierto antes del cambio recibe 409, para que recargue', async () => {
-      const respuesta = await enviar(sinCasilla).expect(409);
+    it('un formulario abierto antes del cambio recibe 400, para que recargue', async () => {
+      const respuesta = await enviar(sinCasilla).expect(400);
 
       expect(respuesta.body).toMatchObject({ motivo: 'POLITICA_CAMBIO' });
       expect(await bandeja()).toHaveLength(0);

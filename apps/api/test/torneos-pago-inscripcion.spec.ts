@@ -546,13 +546,21 @@ describe('El pago de la inscripción a un torneo', () => {
     const sigueViva = async (id: number) =>
       (await prisma.inscripcionTorneo.findUnique({ where: { id } })) !== null;
 
+    const aceptaciones = (id: number) =>
+      prisma.consentimiento.count({
+        where: { origen: 'TORNEO', referenciaId: id },
+      });
+
     it('**cerrar la ventana de Webpay suelta el cupo**', async () => {
       const { id } = (await inscribirse().expect(201)).body as { id: number };
       await envejecer(id);
+      expect(await aceptaciones(id)).toBe(1);
 
       await mirarElCalendario();
 
       expect(await sigueViva(id)).toBe(false);
+      // Lo que aceptó se guarda mientras exista la inscripción (política, § 5).
+      expect(await aceptaciones(id)).toBe(0);
     });
 
     it('el cupo vuelve a estar libre, que es el punto', async () => {
@@ -632,6 +640,7 @@ describe('El pago de la inscripción a un torneo', () => {
       await mirarElCalendario();
 
       expect(await sigueViva(id)).toBe(true);
+      expect(await aceptaciones(id)).toBe(1);
     });
 
     it('**la que anotó el admin a mano no se toca**', async () => {
@@ -677,6 +686,7 @@ describe('El pago de la inscripción a un torneo', () => {
         .expect(302);
 
       expect(await sigueViva(id)).toBe(false);
+      expect(await aceptaciones(id)).toBe(0);
     });
 
     it('**volver desde la pantalla de error de Webpay suelta el cupo, sin confirmar nada**', async () => {

@@ -30,8 +30,8 @@ import { CasillaDeConsentimiento } from '../../ui/casilla-de-consentimiento';
         Todavía no tienes cuenta en el club. Para crearla con Google, necesitamos que aceptes la
         política de privacidad. Después pasarás otra vez por Google.
       } @else {
-        Para usar tu cuenta, necesitamos que aceptes la política de privacidad del club. Te lo
-        volveremos a pedir solo si la política cambia.
+        Para usar tu cuenta, necesitamos que aceptes la política de privacidad del club. Si la
+        política cambia, te lo volveremos a pedir.
       }
     </p>
 
@@ -90,6 +90,7 @@ export class AceptarPolitica {
     if (this.enviando() || !this.casilla().exigir()) return;
 
     this.enviando.set(true);
+    const volver = rutaDeVuelta(this.ruta.snapshot.queryParamMap.get('volver'));
 
     try {
       if (this.conGoogle) {
@@ -104,13 +105,15 @@ export class AceptarPolitica {
       // Los guards miran la sesión guardada: sin releerla, lo devolverían acá.
       await this.auth.refrescar();
       // `replaceUrl`: «atrás» no vuelve a una página que ya no tiene nada que pedir.
-      await this.router.navigateByUrl(
-        rutaDeVuelta(this.ruta.snapshot.queryParamMap.get('volver')),
-        {
-          replaceUrl: true,
-        },
-      );
+      await this.router.navigateByUrl(volver, { replaceUrl: true });
     } catch (falla: unknown) {
+      if ((falla as { status?: number }).status === 401) {
+        // La sesión venció con la página abierta: a entrar, y de ahí a donde iba.
+        await this.auth.refrescar();
+        await this.router.navigateByUrl(`/entrar?volver=${encodeURIComponent(volver)}`);
+        return;
+      }
+
       this.error.set(
         mensajeDelServidor(
           falla,

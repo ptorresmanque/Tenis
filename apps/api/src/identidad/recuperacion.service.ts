@@ -4,6 +4,7 @@ import { web } from '../comun/urls';
 import { PrismaService } from '../prisma/prisma.service';
 import { hashear, problemaDeContrasena } from './contrasena';
 import { EnviadorCorreo, enviarOAnotar } from './correo';
+import { olvidarAceptacionDeLaCuenta } from './politica';
 import { hashDeToken, nuevoToken } from './token';
 
 /**
@@ -70,7 +71,7 @@ export class RecuperacionService {
     const tokenHash = hashDeToken(token);
     const usuario = await this.prisma.usuario.findUnique({
       where: { recuperacionTokenHash: tokenHash },
-      select: { id: true },
+      select: { id: true, emailVerificado: true },
     });
     if (!usuario) {
       return false;
@@ -106,6 +107,11 @@ export class RecuperacionService {
       // antes que su dueño y entró con su clave, cambiarla sin cerrarle la sesión lo
       // dejaría adentro igual.
       await tx.sesion.deleteMany({ where: { usuarioId: usuario.id } });
+
+      // Ese otro también marcó la casilla: a la dueña se le pregunta al entrar.
+      if (!usuario.emailVerificado) {
+        await olvidarAceptacionDeLaCuenta(tx, usuario.id);
+      }
 
       return true;
     });

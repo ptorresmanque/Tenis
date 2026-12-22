@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+} from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -38,18 +42,24 @@ describe('la casilla del consentimiento (T423)', () => {
   );
 
   // Sin versión llega el formulario de una pestaña abierta antes del despliegue: no tiene
-  // casilla que marcar, así que hay que mandarla a recargar.
+  // casilla que marcar, así que hay que mandarla a recargar. Con 400 y no 409: el registro
+  // de antes solo muestra el mensaje del servidor en los 400.
   it.each([
-    ['una versión anterior', { ...marcada, versionPolitica: '1.4' }],
-    ['ninguna versión', { aceptaPolitica: true }],
-    ['ni casilla ni versión', {}],
-    ['un cuerpo vacío', undefined],
-  ])('con %s responde 409 y pide recargar', (_, cuerpo) => {
+    [
+      'una versión anterior',
+      { ...marcada, versionPolitica: '1.4' },
+      ConflictException,
+    ],
+    ['ninguna versión', { aceptaPolitica: true }, BadRequestException],
+    ['ni casilla ni versión', {}, BadRequestException],
+    ['un cuerpo vacío', undefined, BadRequestException],
+  ])('con %s pide recargar', (_, cuerpo, tipo) => {
     const error = rechazo(cuerpo);
 
-    expect(error).toBeInstanceOf(ConflictException);
-    expect((error as ConflictException).getResponse()).toMatchObject({
+    expect(error).toBeInstanceOf(tipo);
+    expect((error as HttpException).getResponse()).toMatchObject({
       motivo: 'POLITICA_CAMBIO',
+      message: expect.stringContaining('Recarga la página') as string,
     });
   });
 

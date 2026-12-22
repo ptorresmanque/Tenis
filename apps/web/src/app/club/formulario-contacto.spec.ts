@@ -24,12 +24,15 @@ describe('FormularioContacto', () => {
 
   const montar = async (usuario: Partial<UsuarioActual> | null = null) => {
     api = { enviar: vi.fn().mockResolvedValue({ id: 1 }) };
+    const sesion = signal(usuario);
+    /** La sesión venció: al releerla, no hay nadie. */
+    const refrescar = async () => sesion.set(null);
 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         { provide: Contacto, useValue: api },
-        { provide: Auth, useValue: { usuario: signal(usuario) } },
+        { provide: Auth, useValue: { usuario: sesion, refrescar } },
       ],
     });
 
@@ -99,6 +102,24 @@ describe('FormularioContacto', () => {
 
       expect(api.enviar).toHaveBeenCalledOnce();
       expect(api.enviar.mock.calls[0][0]).not.toHaveProperty('aceptaPolitica');
+    });
+
+    it('**si la sesión venció, aparece la casilla y no se pierde lo escrito**', async () => {
+      await montar({ debeAceptarPolitica: false });
+      api.enviar.mockRejectedValue({
+        status: 400,
+        error: { motivo: 'POLITICA_CAMBIO', message: 'La política cambió. Recarga la página.' },
+      });
+      escribir('nombre', 'Ana Interesada');
+
+      await enviar();
+
+      expect(casilla()).not.toBeNull();
+      expect(elemento().textContent).toContain('Para seguir, lee la política y marca la casilla.');
+      expect(elemento().textContent).not.toContain('Recarga la página');
+      expect(elemento().querySelector<HTMLInputElement>('[name="nombre"]')?.value).toBe(
+        'Ana Interesada',
+      );
     });
 
     it('a la cuenta que no aceptó la versión vigente sí se la muestra', async () => {
