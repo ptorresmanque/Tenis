@@ -203,18 +203,27 @@ export class TorneosPublicos {
   ) {}
 
   /**
-   * El calendario de un año. Sin `anio`, el del año en curso **y lo que venga después**: la
-   * inscripción de un torneo de enero abre en diciembre, y cortar en el 31 lo escondía.
+   * El calendario de un año: los torneos que empiezan en él.
+   *
+   * Sin `anio`, los que terminan este año **o después**. Por el fin y no por el inicio: el que
+   * cruza de diciembre a enero se sigue jugando, y por el inicio desaparecía el 1 de enero. Y sin
+   * tope: la inscripción de un torneo de enero abre en diciembre, y cortar en el 31 lo escondía.
    */
   calendario(anio?: number): Promise<TorneoPublico[]> {
-    const desde = anio ?? hoyEnElClub().getUTCFullYear();
+    const primeroDeEnero = (de: number) => new Date(Date.UTC(de, 0, 1));
 
-    return this.publicos({
-      fechaInicio: {
-        gte: new Date(Date.UTC(desde, 0, 1)),
-        ...(anio && { lt: new Date(Date.UTC(anio + 1, 0, 1)) }),
-      },
-    });
+    return this.publicos(
+      anio
+        ? {
+            fechaInicio: {
+              gte: primeroDeEnero(anio),
+              lt: primeroDeEnero(anio + 1),
+            },
+          }
+        : {
+            fechaFin: { gte: primeroDeEnero(hoyEnElClub().getUTCFullYear()) },
+          },
+    );
   }
 
   /**

@@ -799,6 +799,35 @@ describe('GET /api/torneos/publicos', () => {
 
       expect(await sale()).toBe(false);
     });
+
+    it.each([
+      ['sigue en juego en enero', '2027-01-03', true],
+      ['termina justo el 1 de enero', '2027-01-01', true],
+      ['terminó el 31 de diciembre', '2026-12-31', false],
+    ])(
+      '**el que empezó en diciembre**: %s',
+      async (_, fechaFin, sigueEnEnero) => {
+        await prisma.torneo.update({
+          where: { id: torneoId },
+          data: {
+            fechaInicio: new Date('2026-12-28'),
+            fechaFin: new Date(fechaFin),
+            cierreInscripcion: new Date('2026-12-20'),
+          },
+        });
+
+        // En UTC ya es 1 de enero; en el club, todavía las 23:30 del 31 de diciembre.
+        jest.setSystemTime(new Date('2027-01-01T02:30:00Z'));
+        expect(await sale()).toBe(true);
+
+        // Media hora pasada la medianoche del club.
+        jest.setSystemTime(new Date('2027-01-01T03:30:00Z'));
+        expect(await sale()).toBe(sigueEnEnero);
+        // Pidiendo el año, cada torneo sigue en el año en que empieza, y en ninguno más.
+        expect(await sale('?anio=2026')).toBe(true);
+        expect(await sale('?anio=2027')).toBe(false);
+      },
+    );
   });
 
   it('un año ilegible se cae al calendario sin año en vez de fallar', async () => {

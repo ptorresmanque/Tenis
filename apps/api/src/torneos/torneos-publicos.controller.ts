@@ -71,7 +71,7 @@ export class TorneosPublicosController {
   ) {}
 
   /**
-   * El calendario de un año. Sin `anio`, el que está corriendo y lo que venga después.
+   * El calendario de un año. Sin `anio`, lo que termina en el que está corriendo o después.
    *
    * Con `temporada`, los torneos de esa temporada de un tour, de cualquier año (T201):
    * los lista la página del tour.
