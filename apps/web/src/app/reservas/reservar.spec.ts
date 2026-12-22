@@ -593,6 +593,34 @@ describe('Reservar', () => {
     );
   });
 
+  it('**con el sitio saturado dice qué pasó y conserva lo escrito** (T434)', async () => {
+    const message =
+      'No alcanzamos a hacer tu reserva: hay muchas personas usando el sitio. Espera unos segundos y prueba de nuevo.';
+    reservas.reservarComoNoSocio.mockRejectedValue({
+      status: 503,
+      error: { motivo: 'SATURADO', message },
+    });
+    const fixture = montar();
+    const campo = (id: string) => contenido().querySelector<HTMLInputElement>(`#${id}`)!;
+    const datos = { nombre: 'Camila Visitante', email: 'camila@ejemplo.cl', telefono: '955556666' };
+    for (const [id, valor] of Object.entries(datos)) {
+      campo(id).value = valor;
+      campo(id).dispatchEvent(new Event('input'));
+    }
+    await agregar(fixture, 'Beto Rival');
+    const escrito = Object.keys(datos).map((id) => campo(id).value);
+
+    await enviar(fixture);
+
+    expect(reservas.reservarComoNoSocio).toHaveBeenCalledOnce();
+    expect(contenido().querySelector('[role=alert]')?.textContent).toContain(message);
+    expect(Object.keys(datos).map((id) => campo(id).value)).toEqual(escrito);
+    expect(await chips(fixture)).toHaveLength(1);
+    expect(contenido().querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(
+      false,
+    );
+  });
+
   it('el rechazo del servidor se muestra tal como viene escrito', async () => {
     // El mensaje del backend ya dice el límite y cuándo se renueva; reescribirlo acá
     // sería mantener dos versiones de la misma regla, y una quedaría vieja.
