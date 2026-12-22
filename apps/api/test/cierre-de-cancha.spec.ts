@@ -18,6 +18,7 @@ import {
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CASILLA_MARCADA } from './casilla';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T36: el club cierra una cancha que ya tiene horas tomadas.
@@ -115,6 +116,7 @@ describe('POST /api/admin/cierres', () => {
     const inicioRespuesta = await request(app.getHttpServer())
       .post('/api/reservas/no-socio')
       .send({
+        ...CASILLA_MARCADA,
         canchaId,
         inicio,
         nombre: 'Visitante Pagador',
@@ -612,6 +614,7 @@ describe('POST /api/admin/cierres', () => {
     await request(app.getHttpServer())
       .post('/api/reservas/no-socio')
       .send({
+        ...CASILLA_MARCADA,
         canchaId,
         inicio: horas[0].inicio,
         nombre: 'Visitante A Medias',
@@ -645,6 +648,7 @@ describe('POST /api/admin/cierres', () => {
     await request(app.getHttpServer())
       .post('/api/reservas/no-socio')
       .send({
+        ...CASILLA_MARCADA,
         canchaId,
         inicio: horas[0].inicio,
         nombre: 'Visitante A Medias',

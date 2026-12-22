@@ -9,6 +9,7 @@ import { MatFormFieldHarness } from '@angular/material/form-field/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Auth } from '../core/auth/auth';
+import { CONSENTIMIENTO } from '../core/consentimiento';
 import { BloqueDisponible, Cancha } from '../catalogo-canchas/disponibilidad';
 import { Reservar } from './reservar';
 import { mensajeDeRechazo, Reservas } from './reservas.service';
@@ -46,6 +47,7 @@ describe('Reservar', () => {
     apellido?: string;
     email?: string;
     telefono?: string | null;
+    debeAceptarPolitica?: boolean;
   } | null>(null);
   const reservas = {
     reservarComoSocio: vi.fn(),
@@ -426,6 +428,7 @@ describe('Reservar', () => {
         apellido: 'Manquepillán',
         email: 'patricio@ejemplo.cl',
         telefono: '+56 9 1111 2222',
+        debeAceptarPolitica: false,
       });
 
     it('el campo dice que es para quien juega con él, no para su propio nombre (T280)', async () => {
@@ -485,6 +488,68 @@ describe('Reservar', () => {
       expect(reservas.reservarComoNoSocio).toHaveBeenCalledWith(
         expect.objectContaining({ acompanantes: [{ nombre: 'Beto Rival' }] }),
       );
+    });
+  });
+
+  describe('la casilla del consentimiento (T428)', () => {
+    const casilla = () =>
+      contenido().querySelector<HTMLInputElement>('app-casilla-de-consentimiento input');
+    const escribir = (id: string, valor: string) => {
+      const campo = contenido().querySelector<HTMLInputElement>(`#${id}`)!;
+      campo.value = valor;
+      campo.dispatchEvent(new Event('input'));
+    };
+    /** El formulario de quien no tiene cuenta, completo salvo la casilla. */
+    const listo = async () => {
+      reservas.reservarComoNoSocio.mockRejectedValue({
+        status: 409,
+        error: { motivo: 'POLITICA_CAMBIO', message: 'La política cambió. Recarga la página.' },
+      });
+      const fixture = montar();
+      await fixture.whenStable();
+      escribir('nombre', 'Camila Visitante');
+      escribir('email', 'camila@ejemplo.cl');
+      escribir('telefono', '955556666');
+      await agregar(fixture, 'Beto Rival');
+      return fixture;
+    };
+
+    it('**sin marcarla no va a pagar: dice qué falta y le da el foco** (CO5)', async () => {
+      const fixture = await listo();
+      expect(casilla()!.checked).toBe(false);
+
+      await enviar(fixture);
+
+      expect(reservas.reservarComoNoSocio).not.toHaveBeenCalled();
+      expect(texto()).toContain('Para seguir, marca la casilla.');
+      expect(document.activeElement).toBe(casilla());
+    });
+
+    it('**marcada, viaja con la reserva**, y si la política cambió lo dice', async () => {
+      const fixture = await listo();
+      casilla()!.click();
+
+      await enviar(fixture);
+
+      expect(reservas.reservarComoNoSocio).toHaveBeenCalledWith(
+        expect.objectContaining(CONSENTIMIENTO),
+      );
+      expect(texto()).toContain('La política cambió. Recarga la página.');
+    });
+
+    it('no se le pide al socio, ni a quien ya aceptó con su cuenta', async () => {
+      usuario.set({ socioId: 4 });
+      const fixture = montar();
+      await fixture.whenStable();
+      expect(casilla()).toBeNull();
+
+      usuario.set({ socioId: null, debeAceptarPolitica: false });
+      await fixture.whenStable();
+      expect(casilla()).toBeNull();
+
+      usuario.set({ socioId: null, debeAceptarPolitica: true });
+      await fixture.whenStable();
+      expect(casilla()).not.toBeNull();
     });
   });
 
@@ -563,6 +628,7 @@ describe('Reservar', () => {
       apellido: 'Manquepillán',
       email: 'patricio@ejemplo.cl',
       telefono: '+56 9 1111 2222',
+      debeAceptarPolitica: false,
     });
     // Rechazado a propósito: así no sale a la pasarela, que en jsdom no existe.
     reservas.reservarComoNoSocio.mockRejectedValue({

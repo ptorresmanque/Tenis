@@ -72,6 +72,30 @@ export async function aceptoLaPolitica(
   return fila !== null;
 }
 
+/** Una aceptación por anotar: de una cuenta, o de alguien sin cuenta. */
+export interface AceptacionNueva {
+  usuarioId?: number;
+}
+
+/**
+ * Para los formularios que se abren también sin cuenta. Exige la casilla y devuelve la
+ * aceptación por anotar, o null si la cuenta ya aceptó la versión vigente: a ella no se le
+ * pregunta de nuevo, y tampoco se anota una aceptación que no dio.
+ *
+ * @param cuerpo El pedido tal como llegó, de donde sale la casilla.
+ */
+export async function pedirConsentimiento(
+  db: Prisma.TransactionClient,
+  cuerpo: unknown,
+  yo: { id: number } | null,
+): Promise<AceptacionNueva | null> {
+  if (yo && (await aceptoLaPolitica(db, yo.id))) return null;
+
+  exigirConsentimiento(cuerpo);
+
+  return { usuarioId: yo?.id };
+}
+
 /** Deja la aceptación en la transacción de quien llama: una no puede quedar sin la otra. */
 export async function registrarConsentimiento(
   tx: Prisma.TransactionClient,

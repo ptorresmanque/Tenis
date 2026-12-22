@@ -6,11 +6,7 @@ import {
 
 import { EstadoSolicitud, TipoSolicitud } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  aceptoLaPolitica,
-  exigirConsentimiento,
-  registrarConsentimiento,
-} from '../politica';
+import { pedirConsentimiento, registrarConsentimiento } from '../politica';
 import type { UsuarioActual } from '../usuario-actual';
 
 export interface SolicitudNueva {
@@ -37,9 +33,6 @@ export class ContactoService {
   /**
    * Guarda la consulta junto con lo que la persona aceptó (T424).
    *
-   * A quien ya aceptó la política con su cuenta no se le pide la casilla, y tampoco se
-   * anota una aceptación que no dio.
-   *
    * @param cuerpo El pedido tal como llegó, de donde sale la casilla.
    */
   async recibir(
@@ -47,18 +40,17 @@ export class ContactoService {
     cuerpo: unknown,
     yo: UsuarioActual | null,
   ) {
-    if (yo && (await aceptoLaPolitica(this.prisma, yo.id))) {
+    const aceptacion = await pedirConsentimiento(this.prisma, cuerpo, yo);
+    if (!aceptacion) {
       return this.prisma.solicitudContacto.create({ data: datos });
     }
-
-    exigirConsentimiento(cuerpo);
 
     return this.prisma.$transaction(async (tx) => {
       const solicitud = await tx.solicitudContacto.create({ data: datos });
       await registrarConsentimiento(tx, {
+        ...aceptacion,
         origen: 'CONTACTO',
         referenciaId: solicitud.id,
-        usuarioId: yo?.id,
       });
 
       return solicitud;

@@ -1,6 +1,10 @@
 import { Body, Controller, Get, Post, Query, Redirect } from '@nestjs/common';
 
 import { api, web } from '../comun/urls';
+import { QuizasYo, SesionOpcional } from '../identidad/guards';
+import { pedirConsentimiento } from '../identidad/politica';
+import type { UsuarioActual } from '../identidad/usuario-actual';
+import { PrismaService } from '../prisma/prisma.service';
 import { reservaDeNoSocioDeCuerpo } from './no-socio.dto';
 import {
   PagoDeReservaIniciado,
@@ -10,13 +14,26 @@ import {
 
 @Controller('reservas')
 export class NoSocioController {
-  constructor(private readonly reservas: ReservaNoSocioService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reservas: ReservaNoSocioService,
+  ) {}
 
-  /** Sin sesión a propósito: pedir cuenta antes de dejar pagar espanta al visitante. */
+  /**
+   * Sin sesión a propósito: pedir cuenta antes de dejar pagar espanta al visitante. Si la
+   * hay, solo sirve para no preguntarle de nuevo a quien ya aceptó la política (T428).
+   */
   @Post('no-socio')
-  reservar(@Body() cuerpo: unknown): Promise<PagoDeReservaIniciado> {
+  @SesionOpcional()
+  async reservar(
+    @Body() cuerpo: unknown,
+    @QuizasYo() yo: UsuarioActual | null,
+  ): Promise<PagoDeReservaIniciado> {
+    const datos = reservaDeNoSocioDeCuerpo(cuerpo);
+    const aceptacion = await pedirConsentimiento(this.prisma, cuerpo, yo);
+
     return this.reservas.iniciar(
-      reservaDeNoSocioDeCuerpo(cuerpo),
+      { ...datos, aceptacion },
       `${api()}/reservas/retorno`,
     );
   }

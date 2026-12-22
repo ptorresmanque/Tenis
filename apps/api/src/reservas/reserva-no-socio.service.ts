@@ -10,6 +10,7 @@ import { DisponibilidadService } from '../catalogo-canchas/disponibilidad.servic
 import { hoyEnElClub } from '../comun/tiempo';
 import { ConceptoPago, EstadoReserva } from '../generated/prisma/client';
 import { ConfirmacionService } from '../pagos/confirmacion.service';
+import type { AceptacionNueva } from '../identidad/politica';
 import { PagosService } from '../pagos/pagos.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AvisosDeReserva } from './correos';
@@ -28,6 +29,8 @@ export interface ReservaDeNoSocio {
   telefono: string;
   /** Con quién juega: solo nombres (T105). No gastan cupo de nadie. */
   acompanantes: { nombre: string }[];
+  /** Lo que aceptó en el formulario (T428). Nulo si ya lo aceptó con su cuenta. */
+  aceptacion?: AceptacionNueva | null;
 }
 
 export interface PagoDeReservaIniciado {
@@ -292,6 +295,7 @@ export class ReservaNoSocioService {
         email: datos.email,
         telefono: datos.telefono,
         acompanantes: datos.acompanantes,
+        aceptacion: datos.aceptacion,
       });
     } catch (error) {
       if (error instanceof BloqueTomado) {
