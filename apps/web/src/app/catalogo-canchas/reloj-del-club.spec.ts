@@ -12,6 +12,7 @@ import {
   mesCortoEnElClub,
   minutosDe,
   proximosDias,
+  rangoDeDias,
 } from './reloj-del-club';
 
 /**
@@ -61,6 +62,29 @@ describe('reloj del club', () => {
     expect(diaYHoraEnPalabras('2026-10-17T02:30:00.000Z')).toBe(
       'viernes, 16 de octubre, a las 23:30',
     );
+  });
+
+  it.each([
+    ['el mismo mes', '2027-01-10', '2027-01-16', 'Del 10 al 16 de enero de 2027'],
+    ['meses distintos', '2027-01-28', '2027-02-03', 'Del 28 de enero al 3 de febrero de 2027'],
+    [
+      'años distintos',
+      '2026-12-28',
+      '2027-01-03',
+      'Del 28 de diciembre de 2026 al 3 de enero de 2027',
+    ],
+    ['un solo día', '2027-01-10', '2027-01-10', '10 de enero de 2027'],
+    // El mismo mes de otro año no es el mismo mes.
+    [
+      'el mismo mes de años distintos',
+      '2026-01-10',
+      '2027-01-16',
+      'Del 10 de enero de 2026 al 16 de enero de 2027',
+    ],
+    // Una columna DATE viaja a veces con la hora pegada.
+    ['las dos formas de la fecha', '2027-01-10', '2027-01-10T00:00:00.000Z', '10 de enero de 2027'],
+  ])('dice un rango de días sin repetir lo que comparten: %s', (_, inicio, fin, frase) => {
+    expect(rangoDeDias(inicio, fin)).toBe(frase);
   });
 
   it('abrevia el mes a tres letras y sin punto', () => {

@@ -186,7 +186,7 @@ describe('TorneosPublicos', () => {
 
   it('**las fechas llevan el año**: la lista puede traer el enero de este año y el que viene', async () => {
     const plano = () => texto().replace(/\s+/g, ' ');
-    expect(plano()).toContain('1 de diciembre de 2126–7 de diciembre de 2126');
+    expect(plano()).toContain('Del 1 al 7 de diciembre de 2126');
     expect(plano()).toContain('Inscripción hasta el 25 de noviembre de 2126.');
 
     await montar([{ ...EN_INSCRIPCION, cierreInscripcion: '2026-01-05' }]);
