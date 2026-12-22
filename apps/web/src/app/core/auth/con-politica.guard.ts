@@ -33,7 +33,10 @@ export const conPolitica: CanActivateFn = async (_ruta, estado) => {
   return aAceptarSiFalta(auth.usuario(), estado.url, router);
 };
 
-/** `/aceptar-politica`: sin sesión no hay quién acepte, y quien ya aceptó sigue a donde iba. */
+/**
+ * `/aceptar-politica`: sin sesión no hay quién acepte, y quien ya aceptó sigue a donde iba. Con
+ * `?con=google` se abre sin sesión: es quien va a crear su cuenta (T427).
+ */
 export const faltaAceptar: CanActivateFn = async (ruta, estado) => {
   const auth = inject(Auth);
   const router = inject(Router);
@@ -44,6 +47,8 @@ export const faltaAceptar: CanActivateFn = async (ruta, estado) => {
 
   const usuario = auth.usuario();
   if (!usuario) {
+    if (ruta.queryParamMap.get('con') === 'google') return true;
+
     return router.createUrlTree(['/entrar'], { queryParams: { volver: estado.url } });
   }
 

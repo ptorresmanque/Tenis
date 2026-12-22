@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { firstValueFrom } from 'rxjs';
 
@@ -16,15 +16,23 @@ import { CasillaDeConsentimiento } from '../../ui/casilla-de-consentimiento';
  * Donde una cuenta que ya existía acepta la política antes de seguir (T426, opción A de
  * `SPEC-consentimiento-y-carga.md`). Llega desde los guards o desde la grilla, con la dirección a la
  * que iba en `?volver=`, y vuelve a ella. También cuando la política sube de versión.
+ *
+ * Y donde acepta quien entró con Google sin tener cuenta (T427): ahí no hay sesión, y aceptar
+ * repite el paso por Google, porque hasta ese momento no se guardó nada suyo.
  */
 @Component({
   selector: 'app-aceptar-politica',
-  imports: [MatButton, Aviso, CasillaDeConsentimiento],
+  imports: [MatButton, RouterLink, Aviso, CasillaDeConsentimiento],
   template: `
     <h1 class="titular text-5xl sm:text-6xl">Antes de seguir</h1>
     <p class="mt-1 max-w-prose text-muted-foreground">
-      Para usar tu cuenta, necesitamos que aceptes la política de privacidad del club. Te lo
-      volveremos a pedir solo si la política cambia.
+      @if (conGoogle) {
+        Todavía no tienes cuenta en el club. Para crearla con Google, necesitamos que aceptes la
+        política de privacidad. Después pasarás otra vez por Google.
+      } @else {
+        Para usar tu cuenta, necesitamos que aceptes la política de privacidad del club. Te lo
+        volveremos a pedir solo si la política cambia.
+      }
     </p>
 
     <!-- novalidate: si no, el navegador frena el envío con su aviso y el de la casilla no sale. -->
@@ -41,7 +49,11 @@ import { CasillaDeConsentimiento } from '../../ui/casilla-de-consentimiento';
         [disabled]="enviando()"
         [attr.aria-busy]="enviando()"
       >
-        {{ enviando() ? 'Guardando…' : 'Aceptar y seguir' }}
+        @if (conGoogle) {
+          {{ enviando() ? 'Abriendo Google…' : 'Crear cuenta con Google' }}
+        } @else {
+          {{ enviando() ? 'Guardando…' : 'Aceptar y seguir' }}
+        }
       </button>
     </form>
 
@@ -52,7 +64,11 @@ import { CasillaDeConsentimiento } from '../../ui/casilla-de-consentimiento';
         >.
       </p>
       <!-- El margen saca el relleno del botón: así su texto parte donde el resto. -->
-      <button matButton type="button" class="-ms-3" (click)="salir()">Cerrar sesión</button>
+      @if (conGoogle) {
+        <a matButton routerLink="/entrar" class="-ms-3">Volver a «Entrar»</a>
+      } @else {
+        <button matButton type="button" class="-ms-3" (click)="salir()">Cerrar sesión</button>
+      }
     </div>
   `,
 })
@@ -63,6 +79,8 @@ export class AceptarPolitica {
   private readonly ruta = inject(ActivatedRoute);
   private readonly casilla = viewChild.required(CasillaDeConsentimiento);
 
+  /** Sin sesión, el guard solo deja pasar a quien vuelve de Google sin cuenta. */
+  protected readonly conGoogle = this.auth.usuario() === null;
   protected readonly correo = CORREO_DE_PRIVACIDAD;
   protected readonly enviando = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -74,6 +92,14 @@ export class AceptarPolitica {
     this.enviando.set(true);
 
     try {
+      if (this.conGoogle) {
+        const { url } = await firstValueFrom(
+          this.http.post<{ url: string }>('/api/auth/google', CONSENTIMIENTO),
+        );
+        location.assign(url);
+        return;
+      }
+
       await firstValueFrom(this.http.post('/api/yo/consentimiento', CONSENTIMIENTO));
       // Los guards miran la sesión guardada: sin releerla, lo devolverían acá.
       await this.auth.refrescar();
@@ -89,8 +115,9 @@ export class AceptarPolitica {
         mensajeDelServidor(
           falla,
           'No pudimos seguir. Revisa tu conexión y prueba de nuevo.',
-          // 409: la política cambió con la página abierta, y hay que recargar.
-          [400, 409],
+          // 409: la política cambió con la página abierta, y hay que recargar. 503: el servidor no
+          // tiene Google configurado, y el mensaje ofrece el registro con correo.
+          [400, 409, 503],
         ),
       );
     } finally {

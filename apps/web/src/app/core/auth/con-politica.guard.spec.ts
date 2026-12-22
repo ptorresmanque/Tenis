@@ -93,6 +93,12 @@ describe('la política antes de usar la cuenta', () => {
       expect(await navegarCon(null, url)).toBe(`/entrar?volver=${encodeURIComponent(url)}`);
     });
 
+    it('**al volver de Google sin cuenta se abre sin sesión** (T427)', async () => {
+      const url = '/aceptar-politica?con=google';
+
+      expect(await navegarCon(null, url)).toBe(url);
+    });
+
     it.each([
       ['/mi-cuenta/cuota?pago=listo', '/mi-cuenta/cuota?pago=listo'],
       ['//otro.cl', '/'],

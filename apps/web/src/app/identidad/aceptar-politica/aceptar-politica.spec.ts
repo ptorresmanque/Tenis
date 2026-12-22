@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Auth } from '../../core/auth/auth';
@@ -23,16 +23,23 @@ describe('AceptarPolitica', () => {
   const boton = (nombre: string) =>
     [...elemento().querySelectorAll('button')].find((b) => b.textContent?.includes(nombre))!;
 
-  const montar = async (volver: string | null = '/mi-cuenta/cuota?pago=listo') => {
+  const montar = async (
+    volver: string | null = '/mi-cuenta/cuota?pago=listo',
+    usuario: object | null = { id: 2 },
+  ) => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: Router, useValue: { navigateByUrl } },
+        provideRouter([]),
         {
           provide: Auth,
-          useValue: { refrescar: async () => pasos.push('releer la sesión'), salir },
+          useValue: {
+            usuario: () => usuario,
+            refrescar: async () => pasos.push('releer la sesión'),
+            salir,
+          },
         },
         {
           provide: ActivatedRoute,
@@ -41,6 +48,7 @@ describe('AceptarPolitica', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation(navigateByUrl as never);
     fixture = TestBed.createComponent(AceptarPolitica);
     await fixture.whenStable();
   };
@@ -105,5 +113,51 @@ describe('AceptarPolitica', () => {
     await fixture.whenStable();
 
     expect(salir).toHaveBeenCalledOnce();
+  });
+
+  describe('sin cuenta, al volver de Google (T427)', () => {
+    const crear = async () => {
+      elemento().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+      boton('Crear cuenta con Google').click();
+      await fixture.whenStable();
+      return http.expectOne('/api/auth/google');
+    };
+
+    beforeEach(() => montar(null, null));
+    afterEach(() => history.replaceState(null, '', ' '));
+
+    it('**aceptar repite el paso por Google, y no toca ninguna cuenta**', async () => {
+      const pedido = await crear();
+      expect(pedido.request.method).toBe('POST');
+      expect(pedido.request.body).toEqual(CONSENTIMIENTO);
+      // Un ancla en vez de la dirección de Google: es lo que jsdom sabe seguir.
+      pedido.flush({ url: '#a-google' });
+
+      await vi.waitFor(() => expect(location.hash).toBe('#a-google'));
+      expect(pasos).toEqual([]);
+    });
+
+    it('dice que todavía no tiene cuenta y ofrece volver, no cerrar una sesión que no hay', () => {
+      expect(texto()).toContain('Todavía no tienes cuenta');
+      expect(elemento().querySelector('a[href="/entrar"]')).not.toBeNull();
+      expect(boton('Cerrar sesión')).toBeUndefined();
+    });
+
+    it('sin la casilla no va a ninguna parte', async () => {
+      boton('Crear cuenta con Google').click();
+      await fixture.whenStable();
+
+      http.expectNone('/api/auth/google');
+      expect(texto()).toContain('Para seguir, marca la casilla.');
+    });
+
+    it('si Google no está disponible, dice cómo crear la cuenta', async () => {
+      (await crear()).flush(
+        { message: 'Crea tu cuenta con correo y contraseña.' },
+        { status: 503, statusText: 'Service Unavailable' },
+      );
+
+      await vi.waitFor(() => expect(texto()).toContain('Crea tu cuenta con correo y contraseña.'));
+    });
   });
 });

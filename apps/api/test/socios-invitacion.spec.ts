@@ -174,9 +174,11 @@ describe('Alta de socio por correo', () => {
   /** El camino completo de Google, hasta la sesión abierta. */
   const entrarConGoogle = async () => {
     const inicio = await request(servidor())
-      .get('/api/auth/google')
-      .expect(302);
-    const state = new URL(inicio.headers.location).searchParams.get('state');
+      .post('/api/auth/google')
+      .send(CASILLA_MARCADA)
+      .expect(200);
+    const { url } = inicio.body as { url: string };
+    const state = new URL(url).searchParams.get('state');
     const cookie = (
       inicio.headers['set-cookie'] as unknown as string[]
     )[0].split(';')[0];
