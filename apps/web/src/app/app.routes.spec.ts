@@ -20,6 +20,7 @@ import { CascaronAdmin, SECCIONES_DEL_PANEL } from './cascarones/cascaron-admin'
 import { CascaronAuth } from './cascarones/cascaron-auth';
 import { CascaronPublico } from './cascarones/cascaron-publico';
 import { conPanel } from './core/auth/con-panel.guard';
+import { conPolitica } from './core/auth/con-politica.guard';
 import { conSesion } from './core/auth/con-sesion.guard';
 import { soloVisitantes } from './core/auth/solo-visitantes.guard';
 
@@ -310,7 +311,8 @@ describe('Rutas protegidas', () => {
   });
 
   it('**inscribirse en un torneo es su página, y no pide sesión** (T316, D4)', () => {
-    expect(buscar('torneos/:id/inscripcion')?.guards).toEqual([]);
+    // `conPolitica` deja pasar a quien no tiene sesión: lo prueba su propio archivo (T426).
+    expect(buscar('torneos/:id/inscripcion')?.guards).toEqual([conPolitica]);
     expect(buscar('torneos/:id/inscripcion')?.ruta.title).toBe(
       'Inscripción — FEDAL Tennis Center',
     );
@@ -497,6 +499,7 @@ describe('Cada ruta en su cascarón', () => {
     ['torneos/inscripcion/:token', CascaronPublico],
     ['entrar', CascaronAuth],
     ['registro', CascaronAuth],
+    ['aceptar-politica', CascaronAuth],
     ['verificar-correo', CascaronAuth],
     ['recuperar-contrasena', CascaronAuth],
     ['nueva-contrasena', CascaronAuth],

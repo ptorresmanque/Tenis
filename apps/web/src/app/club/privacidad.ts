@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 
-import { VERSION_POLITICA } from '../core/consentimiento';
+import { CORREO_DE_PRIVACIDAD, VERSION_POLITICA } from '../core/consentimiento';
 
 /** Un momento en que el club recibe datos tuyos, y lo que hace con ellos. */
 interface Tratamiento {
@@ -284,7 +284,7 @@ export class Privacidad {
   /** Cambiar el texto es subir la versión, acá y en la API, y la fecha. */
   protected readonly version = VERSION_POLITICA;
   protected readonly vigenteDesde = '22 de diciembre de 2026';
-  protected readonly correo = 'contacto@fedal.cl';
+  protected readonly correo = CORREO_DE_PRIVACIDAD;
 
   protected readonly tratamientos: Tratamiento[] = [
     {

@@ -3,6 +3,7 @@ import { CanActivateFn, Router, Routes } from '@angular/router';
 
 import { CascaronPublico } from './cascarones/cascaron-publico';
 import { conPanel } from './core/auth/con-panel.guard';
+import { conPolitica, faltaAceptar } from './core/auth/con-politica.guard';
 import { conSesion } from './core/auth/con-sesion.guard';
 import { soloVisitantes } from './core/auth/solo-visitantes.guard';
 
@@ -133,6 +134,8 @@ export const routes: Routes = [
         path: 'torneos/:id/inscripcion',
         title: 'Inscripción — FEDAL Tennis Center',
         data: { indexar: false },
+        // Se abre sin cuenta; con una, tiene que haber aceptado la política (T426).
+        canActivate: [conPolitica],
         loadComponent: () =>
           import('./torneos/publico/pagina-de-inscripcion').then((m) => m.PaginaDeInscripcion),
       },
@@ -231,6 +234,13 @@ export const routes: Routes = [
         canActivate: [soloVisitantes],
         loadComponent: () =>
           import('./identidad/registro/registro').then((m) => m.Registro),
+      },
+      {
+        path: 'aceptar-politica',
+        title: 'Política de privacidad — Tu cuenta — FEDAL Tennis Center',
+        canActivate: [faltaAceptar],
+        loadComponent: () =>
+          import('./identidad/aceptar-politica/aceptar-politica').then((m) => m.AceptarPolitica),
       },
       {
         path: 'recuperar-contrasena',

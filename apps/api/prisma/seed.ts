@@ -1,5 +1,6 @@
 import { EstadoSocio, PrismaClient } from '../src/generated/prisma/client';
 import { hashear } from '../src/identidad/contrasena';
+import { aceptarConLaCuenta } from '../src/identidad/politica';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { sembrarCatalogo } from './seed-catalogo';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
@@ -118,7 +119,7 @@ export async function sembrar(prisma: PrismaClient): Promise<void> {
 
     // Upsert y no delete + create: borrar reasignaría los ids y dejaría colgado
     // todo lo que otros módulos hayan enganchado al usuario.
-    await prisma.usuario.upsert({
+    const { id } = await prisma.usuario.upsert({
       where: { email: cuenta.email },
       create: {
         email: cuenta.email,
@@ -134,6 +135,9 @@ export async function sembrar(prisma: PrismaClient): Promise<void> {
         },
       },
     });
+
+    // Con la política aceptada (T426): si no, la demo y los e2e parten en esa página.
+    await prisma.$transaction((tx) => aceptarConLaCuenta(tx, id));
   }
 }
 

@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateChildFn, Router } from '@angular/router';
 
 import { Auth } from './auth';
+import { aAceptarSiFalta } from './con-politica.guard';
 import { inicioDelPanel, puedeVer } from './tipos-del-panel';
 
 /**
@@ -28,7 +29,7 @@ export const conPanel: CanActivateChildFn = async (_ruta, estado) => {
   const usuario = auth.usuario();
 
   if (puedeVer(estado.url, usuario)) {
-    return true;
+    return aAceptarSiFalta(usuario, estado.url, router);
   }
 
   // A quien no entró se le pide la sesión, y después de entrar vuelve a la pantalla que

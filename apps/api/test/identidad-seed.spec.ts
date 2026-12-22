@@ -66,6 +66,15 @@ describe('Seed de identidad', () => {
     ).toBe(2);
   });
 
+  it('deja cada cuenta con la política aceptada una vez, para no partir en esa página (T426)', async () => {
+    await sembrar(prisma);
+    await sembrar(prisma);
+
+    expect(
+      await prisma.consentimiento.count({ where: { usuario: cuentasDelSeed } }),
+    ).toBe(5);
+  });
+
   it('deja un usuario que es socio y profesor a la vez', async () => {
     await sembrar(prisma);
 

@@ -1,9 +1,18 @@
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 
 import { hoyEnElClub } from '../comun/tiempo';
 import { PrismaService } from '../prisma/prisma.service';
-import { QuizasYo, SesionOpcional } from './guards';
-import { aceptoLaPolitica } from './politica';
+import {
+  Autenticado,
+  QuizasYo,
+  SesionOpcional,
+  Yo as QuienMira,
+} from './guards';
+import {
+  aceptarConLaCuenta,
+  aceptoLaPolitica,
+  exigirConsentimiento,
+} from './politica';
 import { diasDeGraciaRestantes } from './usuario-actual';
 // `import type`: con isolatedModules y emitDecoratorMetadata, un tipo que aparece
 // en una firma decorada no puede entrar como import normal.
@@ -59,6 +68,21 @@ export class YoController {
       diasDeGraciaRestantes: dias,
       debeAceptarPolitica: !acepto,
     };
+  }
+
+  /**
+   * La cuenta que ya existía acepta la política (T426). Quien la acaba de crear ya lo hizo
+   * en el registro. Aceptar de nuevo la misma versión responde igual y no anota otra fila.
+   */
+  @Post('consentimiento')
+  @Autenticado()
+  @HttpCode(204)
+  async aceptarPolitica(
+    @Body() cuerpo: unknown,
+    @QuienMira() usuario: UsuarioActual,
+  ): Promise<void> {
+    exigirConsentimiento(cuerpo);
+    await this.prisma.$transaction((tx) => aceptarConLaCuenta(tx, usuario.id));
   }
 
   /**

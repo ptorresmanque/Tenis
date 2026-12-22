@@ -6,6 +6,9 @@
  */
 export const VERSION_POLITICA = '1.5';
 
+/** A quién se le escribe por los datos personales. */
+export const CORREO_DE_PRIVACIDAD = 'contacto@fedal.cl';
+
 export type LugarDelConsentimiento = 'REGISTRO' | 'RESERVA' | 'TORNEO' | 'CONTACTO';
 
 export const TEXTOS_DE_CONSENTIMIENTO: Record<LugarDelConsentimiento, string> = {

@@ -90,3 +90,18 @@ export async function registrarConsentimiento(
     },
   });
 }
+
+/**
+ * La cuenta que ya existía acepta la versión vigente (T426). Con un doble clic, o con dos
+ * pestañas, queda una sola fila: la segunda espera a la primera y ve que ya está.
+ */
+export async function aceptarConLaCuenta(
+  tx: Prisma.TransactionClient,
+  usuarioId: number,
+): Promise<void> {
+  // SQL crudo porque Prisma no expone `FOR UPDATE`; el id viaja parametrizado.
+  await tx.$queryRaw`SELECT id FROM usuario WHERE id = ${usuarioId} FOR UPDATE`;
+  if (await aceptoLaPolitica(tx, usuarioId)) return;
+
+  await registrarConsentimiento(tx, { origen: 'CUENTA', usuarioId });
+}

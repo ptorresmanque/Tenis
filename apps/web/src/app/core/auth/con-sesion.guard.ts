@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 
 import { Auth } from './auth';
+import { aAceptarSiFalta } from './con-politica.guard';
 
 /**
  * Pantallas del sitio que son de quien entró, como Mi cuenta: sin sesión, a la de ingreso.
@@ -24,5 +25,5 @@ export const conSesion: CanActivateFn = async (_ruta, estado) => {
   // cuota y de partidos enlazan directo a su pestaña.
   return auth.usuario() === null
     ? router.createUrlTree(['/entrar'], { queryParams: { volver: estado.url } })
-    : true;
+    : aAceptarSiFalta(auth.usuario(), estado.url, router);
 };
