@@ -10,6 +10,7 @@ import {
   DuracionesSocioPico,
   EstadoReserva,
   EstadoTransaccion,
+  Prisma,
 } from '../generated/prisma/client';
 import { ExpiracionService } from '../pagos/expiracion.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -33,7 +34,7 @@ export interface BloqueConEstado extends BloqueDisponible {
   socioPuede: boolean;
 }
 
-/** Lo que la grilla lee una vez por día y no una por cancha. */
+/** Lo que la grilla necesita del día y no es de una cancha. */
 interface LoDelDia {
   yaNoSeEnciende: (ocupacion: OcupacionNueva) => boolean;
   duracionesSocioPico: DuracionesSocioPico;
@@ -62,12 +63,9 @@ export class DisponibilidadPublicaService {
    *
    * **Existe para ahorrar viajes, no para responder otra cosa.** La portada pedía
    * el catálogo y después una consulta por cancha: con ocho canchas eran nueve
-   * viajes para pintar seis horas libres. El comentario de `de()` ya avisaba que
-   * ese era el camino en cuanto el club creciera.
-   *
-   * Las canchas se resuelven en paralelo y cada una pasa por el mismo `de()` que
-   * usa la consulta suelta, así que las dos respuestas no pueden divergir: hay un
-   * test que lo comprueba comparándolas.
+   * viajes para pintar seis horas libres. Pasa por el mismo `conLasReservas()` que la
+   * consulta suelta, así que las dos respuestas no pueden divergir: hay un test que lo
+   * comprueba comparándolas.
    */
   async delDia(
     fecha: string,
@@ -76,74 +74,95 @@ export class DisponibilidadPublicaService {
     excluyendo?: number,
   ): Promise<GrillaDeCancha[]> {
     const canchas = await this.catalogo.canchas();
-    const leido = await this.loDelDia(fecha, excluyendo);
-
-    return Promise.all(
-      canchas.map(async (cancha) => ({
-        cancha,
-        bloques: await this.de(
-          cancha.id,
-          fecha,
-          duracionMin,
-          excluyendo,
-          leido,
-        ),
-      })),
+    const bloques = await this.conLasReservas(
+      await this.catalogo.deVarias(canchas, fecha, duracionMin),
+      fecha,
+      duracionMin,
+      excluyendo,
     );
+
+    return canchas.map((cancha) => ({
+      cancha,
+      bloques: bloques.get(cancha.id) ?? [],
+    }));
   }
 
-  /**
-   * Los bloques de una cancha en un día, con las reservas superpuestas.
-   *
-   * `catalogo-canchas` no sabe de reservas a propósito: calcula qué bloques existen y
-   * cuánto valen. Juntarlos es de `reservas`, que es el único módulo que lee esa
-   * tabla (`SPEC-reservas.md` § Contrato).
-   */
+  /** Los bloques de una cancha en un día, con las reservas superpuestas. */
   async de(
     canchaId: number,
     fecha: string,
     duracionMin: DuracionMin = 60,
-    excluyendo?: number,
-    /** Lo que ya leyó `delDia`, para no leerlo una vez por cancha. */
-    leido?: LoDelDia,
   ): Promise<BloqueConEstado[]> {
-    const bloques = await this.catalogo.de(canchaId, fecha, duracionMin);
+    const bloques = await this.conLasReservas(
+      new Map([
+        [canchaId, await this.catalogo.de(canchaId, fecha, duracionMin)],
+      ]),
+      fecha,
+      duracionMin,
+    );
 
-    if (bloques.length === 0) return [];
+    return bloques.get(canchaId) ?? [];
+  }
+
+  /**
+   * Superpone las reservas del día sobre los bloques de cada cancha.
+   *
+   * `catalogo-canchas` no sabe de reservas a propósito: calcula qué bloques existen y
+   * cuánto valen. Juntarlos es de `reservas`, que es el único módulo que lee esa
+   * tabla (`SPEC-reservas.md` § Contrato).
+   *
+   * Lee una vez para todas las canchas (T431), y en este orden: primero libera las horas
+   * de los pagos abandonados y después mira qué está tomado y qué canchas tienen la luz
+   * encendida. Al revés, una hora recién liberada seguiría contando.
+   */
+  private async conLasReservas(
+    porCancha: Map<number, BloqueDisponible[]>,
+    fecha: string,
+    duracionMin: DuracionMin,
+    excluyendo?: number,
+  ): Promise<Map<number, BloqueConEstado[]>> {
+    const abiertas = [...porCancha].filter(([, bloques]) => bloques.length > 0);
+
+    if (abiertas.length === 0) return new Map();
+
+    const canchaId = { in: abiertas.map(([id]) => id) };
+    // De la primera apertura al último cierre, entre todas.
+    const desde = new Date(
+      Math.min(...abiertas.map(([, b]) => b[0].inicio.getTime())),
+    );
+    const hasta = new Date(
+      Math.max(...abiertas.map(([, b]) => b[b.length - 1].fin.getTime())),
+    );
+    const delDia = { canchaId, inicio: { lt: hasta }, fin: { gt: desde } };
 
     // El barrido va acá, al consultar disponibilidad, y no en un job programado
     // (`SPEC-pagos.md` § Expiración). Un cron es una pieza más que instalar y que
     // falla en silencio; acá corre justo cuando su resultado se va a usar.
-    await this.expirarPagosAbandonados(
-      canchaId,
-      bloques[0].inicio,
-      bloques[bloques.length - 1].fin,
-    );
+    await this.expirarPagosAbandonados(delDia);
 
-    const tomadas = await this.prisma.reserva.findMany({
-      where: {
-        canchaId,
-        id: excluyendo === undefined ? undefined : { not: excluyendo },
-        estado: { in: ACTIVAS },
-        inicio: { lt: bloques[bloques.length - 1].fin },
-        fin: { gt: bloques[0].inicio },
-      },
-      // Solo los instantes: la grilla es pública y decir quién reservó sería publicar
-      // quién juega y cuándo, que no le importa a nadie más.
-      select: { inicio: true, fin: true },
-    });
+    const [tomadas, { yaNoSeEnciende, duracionesSocioPico }] =
+      await Promise.all([
+        this.prisma.reserva.findMany({
+          where: {
+            ...delDia,
+            id: excluyendo === undefined ? undefined : { not: excluyendo },
+            estado: { in: ACTIVAS },
+          },
+          // Solo la cancha y los instantes: la grilla es pública y decir quién reservó
+          // sería publicar quién juega y cuándo, que no le importa a nadie más.
+          select: { canchaId: true, inicio: true, fin: true },
+        }),
+        this.loDelDia(fecha, excluyendo),
+      ]);
 
-    const { yaNoSeEnciende, duracionesSocioPico } =
-      leido ?? (await this.loDelDia(fecha, excluyendo));
-
-    return bloques.map((bloque) => {
+    const conEstado = (bloque: BloqueDisponible): BloqueConEstado => {
       const tomado = tomadas.some(
-        (reserva) => bloque.inicio < reserva.fin && bloque.fin > reserva.inicio,
+        (reserva) =>
+          reserva.canchaId === bloque.canchaId &&
+          bloque.inicio < reserva.fin &&
+          bloque.fin > reserva.inicio,
       );
-      const topeDeLuz =
-        !tomado &&
-        !bloque.bloqueado &&
-        yaNoSeEnciende({ canchaId, inicio: bloque.inicio, fin: bloque.fin });
+      const topeDeLuz = !tomado && !bloque.bloqueado && yaNoSeEnciende(bloque);
       const reservado = tomado || topeDeLuz;
 
       return {
@@ -157,7 +176,11 @@ export class DisponibilidadPublicaService {
         // lado de "reservado" invita a intentar pagarlo.
         montoClp: reservado ? 0 : bloque.montoClp,
       };
-    });
+    };
+
+    return new Map(
+      [...porCancha].map(([id, bloques]) => [id, bloques.map(conEstado)]),
+    );
   }
 
   /** El tope de luz del día y las duraciones del socio en prime. */
@@ -182,31 +205,23 @@ export class DisponibilidadPublicaService {
    * y devuelve el control. Acá se traduce a bloques libres, que es lo que la grilla
    * muestra.
    *
-   * **Se mira solo el día y la cancha que se están consultando.** La primera versión
+   * **Se mira solo el día y las canchas que se están consultando.** La primera versión
    * traía todas las transacciones expiradas del sistema en cada carga de la grilla, y
    * esa lista solo crece: al año de funcionar, cada persona que abre la pantalla se
    * llevaría miles de filas para liberar, a lo sumo, una hora.
    */
   private async expirarPagosAbandonados(
-    canchaId: number,
-    desde: Date,
-    hasta: Date,
+    delDia: Prisma.ReservaWhereInput,
   ): Promise<void> {
     // **Sin cortar si este barrido no expiró nada.** El barrido es global y la
-    // liberación es por cancha y día: si otra consulta expiró la transacción primero
-    // —otro día, otra cancha, o las ocho canchas de la grilla del día en paralelo—, el
-    // corte dejaba la reserva PENDIENTE_PAGO y la hora tomada para siempre. Lo que
-    // decide es el estado de la transacción, que se mira abajo. El costo es una
-    // consulta indexada por cancha que casi siempre vuelve vacía.
+    // liberación es del día que se consulta: si otra consulta expiró la transacción
+    // primero —otro día u otra cancha—, el corte dejaba la reserva PENDIENTE_PAGO y la
+    // hora tomada para siempre. Lo que decide es el estado de la transacción, que se
+    // mira abajo. El costo es una consulta indexada que casi siempre vuelve vacía.
     await this.expiracion.barrer();
 
     const enEspera = await this.prisma.reserva.findMany({
-      where: {
-        canchaId,
-        estado: EstadoReserva.PENDIENTE_PAGO,
-        inicio: { lt: hasta },
-        fin: { gt: desde },
-      },
+      where: { ...delDia, estado: EstadoReserva.PENDIENTE_PAGO },
       select: { id: true },
     });
 
@@ -225,7 +240,7 @@ export class DisponibilidadPublicaService {
     // lugar que escribe `reserva` y así el aviso al panel del admin sale sin que haya
     // que acordarse acá. Con un `updateMany` suelto, el bloque volvía a la grilla
     // pública mientras el panel seguía mostrando "Esperando el pago" para siempre.
-    // Son las pendientes vencidas de una cancha y un día: casi siempre ninguna o una.
+    // Son las pendientes vencidas de un día: casi siempre ninguna o una.
     for (const { conceptoId } of sinPago) {
       await this.reservas.expirar(conceptoId);
     }
