@@ -5,7 +5,7 @@ import {
   Prisma,
   Transaccion,
 } from '../generated/prisma/client';
-import { esSaturacion } from '../prisma/errores';
+import { esSaturacion, reintentarSiHayDeadlock } from '../prisma/errores';
 import { PrismaService } from '../prisma/prisma.service';
 import { transicionar } from './estados';
 import { PasarelaPago, ResultadoPago } from './pasarela.port';
@@ -33,6 +33,14 @@ export interface ResultadoConfirmacion {
   /** Algo no cuadra y lo tiene que mirar una persona. */
   requiereRevision: boolean;
 }
+
+/**
+ * Cuánto insiste en anotar un pago que la pasarela ya respondió, si la base está saturada:
+ * hasta tres esperas de 10 segundos. Prisma se rinde a los 2, que alcanza para pedirle a
+ * alguien que pruebe de nuevo, no para perder un cobro.
+ */
+const INTENTOS_DE_REGISTRO = 3;
+const ESPERA_POR_INTENTO_MS = 10_000;
 
 @Injectable()
 export class ConfirmacionService {
@@ -107,7 +115,7 @@ export class ConfirmacionService {
 
     // Todo junto: el cambio de estado y el efecto. O las dos cosas, o ninguna — una
     // transacción AUTORIZADA sin su reserva es un cobro que nadie puede explicar.
-    const registrar = this.prisma.$transaction(async (tx) => {
+    const registrar = async (tx: Prisma.TransactionClient) => {
       // Compare-and-set: solo gana quien la encuentre todavía PENDIENTE. Dos
       // callbacks a la vez llegan los dos hasta acá, y la base decide cuál escribe.
       const { count } = await tx.transaccion.updateMany({
@@ -143,19 +151,21 @@ export class ConfirmacionService {
       }
 
       return actualizada;
-    });
+    };
 
-    const confirmada = await registrar.catch((error: unknown) => {
-      if (!esSaturacion(error)) throw error;
+    const confirmada = await this.insistirEnRegistrar(registrar).catch(
+      (error: unknown) => {
+        if (!esSaturacion(error)) throw error;
 
-      // La pasarela ya respondió y puede haber cobrado. **No sale como saturación**: su
-      // mensaje invita a probar de nuevo, y acá probar de nuevo es pagar dos veces.
-      throw new Error(
-        `Transacción ${transaccion.id}: la pasarela respondió ${resultado.estado} y no se ` +
-          'alcanzó a registrar, sin conexiones a la base. Revisar a mano.',
-        { cause: error },
-      );
-    });
+        // La pasarela ya respondió y puede haber cobrado. **No sale como saturación**: su
+        // mensaje invita a probar de nuevo, y acá probar de nuevo es pagar dos veces.
+        throw new Error(
+          `Transacción ${transaccion.id}: la pasarela respondió ${resultado.estado} y no se ` +
+            'alcanzó a registrar, sin conexiones a la base. Revisar a mano.',
+          { cause: error },
+        );
+      },
+    );
 
     if (confirmada === null) {
       // La perdedora responde con lo que escribió la ganadora, no con un error: para
@@ -176,6 +186,30 @@ export class ConfirmacionService {
       motivoRechazo: autorizada ? null : resultado.motivoRechazo,
       requiereRevision: confirmada.requiereRevision,
     };
+  }
+
+  /**
+   * Anota el resultado de la pasarela, insistiendo si la base está saturada o si la
+   * transacción choca con otra escritura (T437).
+   *
+   * **Repite solo la escritura en la base, nunca la llamada a la pasarela.** Es seguro: en
+   * los dos casos no quedó nada escrito, y el pago se anota solo si sigue `PENDIENTE`.
+   */
+  private async insistirEnRegistrar<T>(
+    registrar: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    for (let intento = 1; ; intento++) {
+      try {
+        return await reintentarSiHayDeadlock(() =>
+          this.prisma.$transaction(registrar, {
+            maxWait: ESPERA_POR_INTENTO_MS,
+          }),
+        );
+      } catch (error) {
+        if (!esSaturacion(error) || intento >= INTENTOS_DE_REGISTRO)
+          throw error;
+      }
+    }
   }
 
   /**

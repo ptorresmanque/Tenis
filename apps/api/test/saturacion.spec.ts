@@ -216,21 +216,90 @@ describe('Saturación de la base', () => {
     expect(await estaTomada()).toBe(false);
   });
 
-  it('**un pago ya cobrado que no se alcanza a registrar no invita a probar de nuevo**', async () => {
-    const { body } = await reservar();
-    const transaccion = jest
-      .spyOn(prisma, '$transaction')
-      .mockRejectedValueOnce(sinTurno());
+  describe('Webpay ya cobró y la base está saturada', () => {
+    const estadoDelPago = async (tokenPasarela: string) => {
+      const { estado, conceptoId } = await prisma.transaccion.findUniqueOrThrow(
+        { where: { tokenPasarela } },
+      );
+      const reserva = await prisma.reserva.findUniqueOrThrow({
+        where: { id: conceptoId },
+      });
 
-    const vuelta = await volverDeWebpay(body.tokenPasarela!);
+      return { pago: estado, reserva: reserva.estado };
+    };
 
-    expect(transaccion).toHaveBeenCalled();
-    expect(vuelta.status).toBe(500);
-    expect(
-      await prisma.transaccion.findUniqueOrThrow({
-        where: { tokenPasarela: body.tokenPasarela },
-      }),
-    ).toMatchObject({ estado: EstadoTransaccion.PENDIENTE });
+    const PAGADA = {
+      pago: EstadoTransaccion.AUTORIZADA,
+      reserva: EstadoReserva.CONFIRMADA,
+    };
+
+    it('**espera su turno y lo registra, sin volver a preguntarle a Webpay**', async () => {
+      const { body } = await reservar();
+      const pasarela: PasarelaFake = app.get(PasarelaPago);
+      pasarela.confirmaciones.length = 0;
+      const confirmar = pasarela.confirmar.bind(
+        pasarela,
+      ) as PasarelaFake['confirmar'];
+      let ocupadas: Promise<unknown> = Promise.resolve();
+      jest.spyOn(pasarela, 'confirmar').mockImplementation(async (token) => {
+        const cobrado = await confirmar(token);
+        // Más de los 2 segundos que Prisma espera por defecto.
+        ocupadas = Promise.all(
+          Array.from({ length: 5 }, () =>
+            prisma.$queryRaw`SELECT SLEEP(3)`.then(() => undefined),
+          ),
+        );
+        await new Promise((listo) => setTimeout(listo, 100));
+        return cobrado;
+      });
+
+      const vuelta = await volverDeWebpay(body.tokenPasarela!);
+      await ocupadas;
+
+      expect(vuelta.status).toBe(302);
+      expect(vuelta.headers.location).not.toContain('error=');
+      expect(await estadoDelPago(body.tokenPasarela!)).toEqual(PAGADA);
+      expect(pasarela.confirmaciones).toHaveLength(1);
+    });
+
+    it.each([
+      ['no alcanza a empezar', () => sinTurno()],
+      [
+        'choca con otra escritura',
+        () =>
+          new Prisma.PrismaClientKnownRequestError('deadlock', {
+            code: 'P2034',
+            clientVersion: '7.10.0',
+          }),
+      ],
+    ])('si %s dos veces, insiste y queda registrado', async (_, falla) => {
+      const { body } = await reservar();
+      jest
+        .spyOn(prisma, '$transaction')
+        .mockRejectedValueOnce(falla())
+        .mockRejectedValueOnce(falla());
+
+      const vuelta = await volverDeWebpay(body.tokenPasarela!);
+
+      expect(vuelta.status).toBe(302);
+      expect(await estadoDelPago(body.tokenPasarela!)).toEqual(PAGADA);
+    });
+
+    it('**si no hay caso, no invita a probar de nuevo: sería pagar dos veces**', async () => {
+      const { body } = await reservar();
+      const registrar = jest
+        .spyOn(prisma, '$transaction')
+        .mockRejectedValue(sinTurno());
+
+      const vuelta = await volverDeWebpay(body.tokenPasarela!);
+
+      expect(registrar).toHaveBeenCalledTimes(3);
+      expect(vuelta.status).toBe(500);
+      expect(await estadoDelPago(body.tokenPasarela!)).toEqual({
+        pago: EstadoTransaccion.PENDIENTE,
+        reserva: EstadoReserva.PENDIENTE_PAGO,
+      });
+    });
   });
 
   it('una lectura saturada responde 503 y queda en el registro', async () => {
