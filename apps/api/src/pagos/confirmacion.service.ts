@@ -5,6 +5,7 @@ import {
   Prisma,
   Transaccion,
 } from '../generated/prisma/client';
+import { esSaturacion } from '../prisma/errores';
 import { PrismaService } from '../prisma/prisma.service';
 import { transicionar } from './estados';
 import { PasarelaPago, ResultadoPago } from './pasarela.port';
@@ -106,7 +107,7 @@ export class ConfirmacionService {
 
     // Todo junto: el cambio de estado y el efecto. O las dos cosas, o ninguna — una
     // transacción AUTORIZADA sin su reserva es un cobro que nadie puede explicar.
-    const confirmada = await this.prisma.$transaction(async (tx) => {
+    const registrar = this.prisma.$transaction(async (tx) => {
       // Compare-and-set: solo gana quien la encuentre todavía PENDIENTE. Dos
       // callbacks a la vez llegan los dos hasta acá, y la base decide cuál escribe.
       const { count } = await tx.transaccion.updateMany({
@@ -142,6 +143,18 @@ export class ConfirmacionService {
       }
 
       return actualizada;
+    });
+
+    const confirmada = await registrar.catch((error: unknown) => {
+      if (!esSaturacion(error)) throw error;
+
+      // La pasarela ya respondió y puede haber cobrado. **No sale como saturación**: su
+      // mensaje invita a probar de nuevo, y acá probar de nuevo es pagar dos veces.
+      throw new Error(
+        `Transacción ${transaccion.id}: la pasarela respondió ${resultado.estado} y no se ` +
+          'alcanzó a registrar, sin conexiones a la base. Revisar a mano.',
+        { cause: error },
+      );
     });
 
     if (confirmada === null) {

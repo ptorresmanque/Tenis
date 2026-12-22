@@ -12,6 +12,7 @@ import {
   EstadoTransaccion,
   Prisma,
 } from '../generated/prisma/client';
+import { limiteDeExpiracion } from '../pagos/expiracion';
 import { ExpiracionService } from '../pagos/expiracion.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReservaRepository } from './reserva.repository';
@@ -240,6 +241,7 @@ export class DisponibilidadPublicaService {
           inicio: true,
           fin: true,
           estado: true,
+          creadaEn: true,
         },
       });
 
@@ -250,14 +252,25 @@ export class DisponibilidadPublicaService {
 
     if (enEspera.length === 0) return reservas;
 
-    const sinPago = await this.prisma.transaccion.findMany({
+    const pagos = await this.prisma.transaccion.findMany({
       where: {
         concepto: 'RESERVA',
         conceptoId: { in: enEspera.map((r) => r.id) },
-        estado: EstadoTransaccion.EXPIRADA,
       },
-      select: { conceptoId: true },
+      select: { conceptoId: true, estado: true },
     });
+    const conPago = new Set(pagos.map((p) => p.conceptoId));
+    const expirados = new Set(
+      pagos
+        .filter((p) => p.estado === EstadoTransaccion.EXPIRADA)
+        .map((p) => p.conceptoId),
+    );
+    // Sin ninguna transacción: la API se cayó o se saturó entre crear la reserva y el pago
+    // (T433). Nada la expiraría nunca, así que se cuenta la misma ventana desde que nació.
+    const limite = limiteDeExpiracion();
+    const sinPago = enEspera.filter(
+      (r) => expirados.has(r.id) || (!conPago.has(r.id) && r.creadaEn < limite),
+    );
 
     if (sinPago.length === 0) return reservas;
 
@@ -266,8 +279,8 @@ export class DisponibilidadPublicaService {
     // que acordarse acá. Con un `updateMany` suelto, el bloque volvía a la grilla
     // pública mientras el panel seguía mostrando "Esperando el pago" para siempre.
     // Son las pendientes vencidas de un día: casi siempre ninguna o una.
-    for (const { conceptoId } of sinPago) {
-      await this.reservas.expirar(conceptoId);
+    for (const { id } of sinPago) {
+      await this.reservas.expirar(id);
     }
 
     // Se vuelve a leer en vez de descontarlas: si una se confirmó entre medio, `expirar`

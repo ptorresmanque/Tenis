@@ -58,3 +58,30 @@ export async function reintentarSiHayDeadlock<T>(
     }
   }
 }
+
+/** El driver esperó 10 segundos y ninguna de las conexiones se desocupó. */
+const SIN_CONEXION_LIBRE = 45028;
+
+/**
+ * Si la base no alcanzó a atender porque todas las conexiones estaban ocupadas (T433).
+ *
+ * Son dos esperas distintas: Prisma espera 2 segundos para empezar una transacción, y el
+ * driver, 10 para cualquier sentencia. En las dos **no se ejecutó nada**: es lo que permite
+ * decirle a la persona que su reserva no quedó hecha.
+ *
+ * El primer caso se reconoce por el texto porque `P2028` es también el código de una
+ * transacción que sí empezó y se pasó de su plazo. Hay una prueba contra la base de verdad:
+ * si Prisma cambia la frase, falla ahí.
+ */
+export function esSaturacion(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+
+  if (error.code === 'P2028') {
+    return error.message.includes('Unable to start a transaction');
+  }
+
+  const delDriver = error.meta?.driverAdapterError as
+    { cause?: { code?: unknown } } | undefined;
+
+  return delDriver?.cause?.code === SIN_CONEXION_LIBRE;
+}
