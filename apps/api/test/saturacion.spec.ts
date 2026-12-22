@@ -15,7 +15,11 @@ import {
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { MINUTOS_PARA_EXPIRAR } from '../src/pagos/expiracion';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
-import { esSaturacion, reintentarSiHayDeadlock } from '../src/prisma/errores';
+import {
+  esSaturacion,
+  noRespondioATiempo,
+  reintentarSiHayDeadlock,
+} from '../src/prisma/errores';
 import { conexionesDesde, PrismaService } from '../src/prisma/prisma.service';
 import { ReservaRepository } from '../src/reservas/reserva.repository';
 
@@ -504,5 +508,41 @@ describe('Saturación de la base', () => {
     }
 
     expect(intentos).toBeGreaterThan(2);
+  });
+
+  it('**esperar un candado hasta que la base se cansa también es no responder a tiempo**', async () => {
+    let soltar = () => {};
+    const sueltan = new Promise<void>((listo) => (soltar = listo));
+    const duena = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM cancha WHERE id = ${canchaId} FOR UPDATE`;
+      await sueltan;
+    });
+    await new Promise((listo) => setTimeout(listo, 200));
+
+    try {
+      for (const escribir of [
+        (tx: Prisma.TransactionClient) =>
+          tx.cancha.update({ where: { id: canchaId }, data: { activa: true } }),
+        (tx: Prisma.TransactionClient) =>
+          tx.$queryRaw`SELECT id FROM cancha WHERE id = ${canchaId} FOR UPDATE`,
+      ]) {
+        const error: unknown = await prisma
+          .$transaction(async (tx) => {
+            await tx.$executeRaw`SET SESSION innodb_lock_wait_timeout = 1`;
+            try {
+              await escribir(tx);
+            } finally {
+              await tx.$executeRaw`SET SESSION innodb_lock_wait_timeout = DEFAULT`;
+            }
+          })
+          .catch((e: unknown) => e);
+
+        expect(noRespondioATiempo(error)).toBe(true);
+        expect(esSaturacion(error)).toBe(false);
+      }
+    } finally {
+      soltar();
+      await duena;
+    }
   });
 });

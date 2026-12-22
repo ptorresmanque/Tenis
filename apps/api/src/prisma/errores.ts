@@ -78,6 +78,9 @@ export async function reintentarSiHayDeadlock<T>(
 /** El driver esperó 10 segundos y no consiguió una conexión. */
 const SIN_CONEXION = 45028;
 
+/** La base se cansó de esperar un candado que tiene otra transacción. */
+const CANDADO_OCUPADO = 1205;
+
 /** La transacción no alcanzó a empezar, o empezó y se pasó de su plazo. */
 const CODIGO_PLAZO = 'P2028';
 
@@ -87,9 +90,14 @@ const CODIGO_PLAZO = 'P2028';
  * repetir sin riesgo (T437), no para explicárselo a la persona.
  */
 export function noRespondioATiempo(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+
+  const codigo = delDriver(error)?.code;
+
   return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    (error.code === CODIGO_PLAZO || delDriver(error)?.code === SIN_CONEXION)
+    error.code === CODIGO_PLAZO ||
+    codigo === SIN_CONEXION ||
+    codigo === CANDADO_OCUPADO
   );
 }
 
