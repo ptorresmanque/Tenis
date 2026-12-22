@@ -77,6 +77,7 @@ describe('El pago de la inscripción a un torneo', () => {
 
   /** Los datos del formulario, con un teléfono distinto en cada llamada. */
   const datos = (extra: Record<string, unknown> = {}) => ({
+    ...CASILLA_MARCADA,
     nombre: 'Rodrigo',
     apellido: APELLIDO,
     telefono: `+56 9 7${Math.floor(Math.random() * 10_000_000)
@@ -238,6 +239,7 @@ describe('El pago de la inscripción a un torneo', () => {
     const respuesta = await request(app.getHttpServer())
       .post(`/api/torneos/${gratis.id}/inscripcion`)
       .send({
+        ...CASILLA_MARCADA,
         nombre: 'Gratis',
         apellido: APELLIDO,
         telefono: '+56 9 6666 5555',
@@ -348,6 +350,7 @@ describe('El pago de la inscripción a un torneo', () => {
       await request(app.getHttpServer())
         .post(`/api/torneos/${gratis.id}/inscripcion`)
         .send({
+          ...CASILLA_MARCADA,
           nombre: 'Gratis',
           apellido: APELLIDO,
           telefono: '+56 9 6666 4444',
@@ -1145,6 +1148,7 @@ describe('El pago de la inscripción a un torneo', () => {
         await request(app.getHttpServer())
           .post(`/api/torneos/${gratis.id}/inscripcion`)
           .send({
+            ...CASILLA_MARCADA,
             nombre: 'Gratis',
             apellido: APELLIDO,
             telefono: '+56 9 4444 3333',

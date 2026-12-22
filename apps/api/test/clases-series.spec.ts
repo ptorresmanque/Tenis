@@ -20,7 +20,6 @@ import { PasarelaPago } from '../src/pagos/pasarela.port';
 import { Inscripciones } from '../src/clases/inscripciones.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CASILLA_MARCADA } from './casilla';
-import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T113. POST /api/admin/clases/series/simulacion: lo que una serie generaría, fecha por

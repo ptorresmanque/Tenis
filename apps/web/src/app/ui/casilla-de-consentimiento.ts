@@ -26,6 +26,9 @@ import { LugarDelConsentimiento, TEXTOS_DE_CONSENTIMIENTO } from '../core/consen
 
     <!-- 33 px: donde empieza el texto de la casilla. -->
     <p class="ps-[33px] text-sm">
+      @if (lugar() === 'TORNEO') {
+        Puedes retirar este consentimiento cuando quieras.
+      }
       <a href="/privacidad" target="_blank" class="inline-block py-1 underline"
         >Lee la política de privacidad</a
       >
@@ -58,5 +61,11 @@ export class CasillaDeConsentimiento {
     this.falta.set(true);
     this.casilla().focus();
     return false;
+  }
+
+  /** Sin marcar otra vez, para el formulario que sigue a la vista: el siguiente es otra persona. */
+  reiniciar(): void {
+    this.control.reset();
+    this.falta.set(false);
   }
 }

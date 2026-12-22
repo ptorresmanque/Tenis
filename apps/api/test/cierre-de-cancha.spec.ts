@@ -18,7 +18,6 @@ import {
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CASILLA_MARCADA } from './casilla';
-import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T36: el club cierra una cancha que ya tiene horas tomadas.

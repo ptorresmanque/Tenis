@@ -63,6 +63,7 @@ describe('Los correos al inscrito', () => {
     enviados.filter((correo) => correo.para === email);
 
   const datos = (extra: Record<string, unknown> = {}) => ({
+    ...CASILLA_MARCADA,
     nombre: 'Camila',
     apellido: APELLIDO,
     telefono: `9 6${Math.floor(Math.random() * 10_000_000)

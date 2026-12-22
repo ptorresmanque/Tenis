@@ -3,6 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import { entero } from '../catalogo-canchas/admin.dto';
 import { type Franja, leerFranjas } from './restricciones';
 import { leerTelefono } from '../comun/telefono';
+import { exigirConsentimiento } from '../identidad/politica';
 import { leerCorreo } from '../identidad/registro.dto';
 
 /**
@@ -51,6 +52,7 @@ export interface InscripcionPublica {
  */
 export function leerInscripcionPublica(cuerpo: unknown): InscripcionPublica {
   const datos = (cuerpo ?? {}) as Record<string, unknown>;
+  exigirLaCasilla(datos);
 
   // El mensaje dice qué se espera y no solo que está mal: quien se equivoca acá es
   // alguien que quiere jugar el torneo, no un atacante.
@@ -82,12 +84,27 @@ export type InscripcionDeSocio = Pick<
 /** Lee el envío del socio, con las mismas reglas que el formulario público. */
 export function leerInscripcionDeSocio(cuerpo: unknown): InscripcionDeSocio {
   const datos = (cuerpo ?? {}) as Record<string, unknown>;
+  exigirLaCasilla(datos);
 
   return {
     categoriaJuegoId: entero(numero(datos.categoriaJuegoId), 'La categoría', 1),
     medioPago: leerMedioPago(datos.medioPago),
     restricciones: leerFranjas(comoLista(datos.restricciones)),
   };
+}
+
+/**
+ * La casilla del consentimiento (T429). **Se exige siempre, también a quien ya aceptó la
+ * política con su cuenta**: acá se publican su nombre, sus resultados y sus fotos.
+ *
+ * Con el comprobante adjunto, la casilla marcada llega como el texto `"true"` (ver `numero`).
+ */
+function exigirLaCasilla(datos: Record<string, unknown>): void {
+  exigirConsentimiento({
+    ...datos,
+    aceptaPolitica:
+      datos.aceptaPolitica === 'true' ? true : datos.aceptaPolitica,
+  });
 }
 
 /**

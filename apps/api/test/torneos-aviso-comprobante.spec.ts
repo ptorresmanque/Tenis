@@ -85,6 +85,7 @@ describe('El aviso de un comprobante a los administradores', () => {
       .toBuffer();
 
   const datos = (extra: Record<string, unknown> = {}) => ({
+    ...CASILLA_MARCADA,
     nombre: 'Camila',
     apellido: APELLIDO,
     telefono: `9 7${Math.floor(Math.random() * 10_000_000)
@@ -255,6 +256,7 @@ describe('El aviso de un comprobante a los administradores', () => {
 
   it('el socio que transfiere también avisa', async () => {
     await transfiriendo(`/api/torneos/${torneoId}/inscripcion-socio`, {
+      ...CASILLA_MARCADA,
       categoriaJuegoId: cuartaId,
       medioPago: 'TRANSFERENCIA',
     })

@@ -3,6 +3,7 @@ import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { hoyEnElClub } from '../catalogo-canchas/reloj-del-club';
+import { Consentimiento } from '../core/consentimiento';
 
 export type EstadoTorneo =
   | 'INSCRIPCION'
@@ -398,7 +399,7 @@ export class Torneos {
         horaDesde: string;
         horaHasta: string;
       }[];
-    },
+    } & Consentimiento,
     comprobante?: File,
   ): Promise<InscripcionHecha> {
     return firstValueFrom(
@@ -419,7 +420,7 @@ export class Torneos {
       categoriaJuegoId: number;
       medioPago: '' | 'WEBPAY' | 'TRANSFERENCIA';
       restricciones: { diaSemana: number; horaDesde: string; horaHasta: string }[];
-    },
+    } & Consentimiento,
     comprobante?: File,
   ): Promise<InscripcionHecha> {
     return firstValueFrom(
@@ -947,7 +948,7 @@ export class Torneos {
  * inscribir primero y adjuntar después, que era el paso que se podía saltar.
  */
 function conArchivo(
-  datos: Record<string, unknown>,
+  datos: object,
   comprobante: File,
 ): FormData {
   const cuerpo = new FormData();
