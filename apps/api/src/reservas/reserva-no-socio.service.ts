@@ -113,9 +113,13 @@ export class ReservaNoSocioService {
       try {
         await this.reservas.expirar(reserva.id);
       } catch (falla) {
-        // Quedó escrita: la libera la grilla a los 15 minutos. Mientras tanto no se le
-        // puede decir a la persona que su reserva no se hizo.
-        throw esSaturacion(falla) ? new Saturado() : falla;
+        // Quedó escrita: la libera la grilla a los 15 minutos. Mientras tanto no se le puede
+        // decir a la persona que pruebe la misma hora en unos segundos.
+        throw esSaturacion(falla)
+          ? new Saturado(
+              'No pudimos llevarte al pago: hay muchas personas usando el sitio. La hora puede quedar tomada unos 15 minutos: elige otra o prueba de nuevo más tarde.',
+            )
+          : falla;
       }
 
       throw error;

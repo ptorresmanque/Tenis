@@ -169,7 +169,7 @@ export function instanteEnElClub(fecha: string, hora: string): Date {
 
   if (instante === undefined) {
     instante = convertir(fecha, hora);
-    // Se vacía entero y no de a uno: rehacer las horas de un día cuesta nada.
+    // Se vacía entero y no de a uno: rehacer las horas de un día no cuesta nada.
     if (YA_CONVERTIDOS.size >= MAX_YA_CONVERTIDOS) YA_CONVERTIDOS.clear();
     YA_CONVERTIDOS.set(clave, instante);
   }

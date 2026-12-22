@@ -50,6 +50,12 @@ export interface GrillaDeCancha {
 /** Estados en que una reserva ocupa la cancha. */
 const ACTIVAS = [EstadoReserva.PENDIENTE_PAGO, EstadoReserva.CONFIRMADA];
 
+/** Se está pagando, o la plata ya entró: la hora no se suelta. */
+const PAGO_EN_PIE: EstadoTransaccion[] = [
+  EstadoTransaccion.PENDIENTE,
+  EstadoTransaccion.AUTORIZADA,
+];
+
 @Injectable()
 export class DisponibilidadPublicaService {
   constructor(
@@ -215,7 +221,7 @@ export class DisponibilidadPublicaService {
 
   /**
    * Las reservas que ocupan las canchas ese día, después de liberar las que esperaban un
-   * pago que ya expiró.
+   * pago que ya no va a llegar.
    *
    * `pagos` no sabe qué es una reserva: expira lo suyo y devuelve el control. Acá se
    * traduce a bloques libres, que es lo que la grilla muestra.
@@ -260,16 +266,18 @@ export class DisponibilidadPublicaService {
       select: { conceptoId: true, estado: true },
     });
     const conPago = new Set(pagos.map((p) => p.conceptoId));
-    const expirados = new Set(
+    // Rechazado también suelta la hora: la vuelta de Webpay la libera, pero después de
+    // anotar el rechazo, y con la base saturada puede no alcanzar (T435).
+    const enPie = new Set(
       pagos
-        .filter((p) => p.estado === EstadoTransaccion.EXPIRADA)
+        .filter((p) => PAGO_EN_PIE.includes(p.estado))
         .map((p) => p.conceptoId),
     );
     // Sin ninguna transacción: la API se cayó o se saturó entre crear la reserva y el pago
     // (T433). Nada la expiraría nunca, así que se cuenta la misma ventana desde que nació.
     const limite = limiteDeExpiracion();
     const sinPago = enEspera.filter(
-      (r) => expirados.has(r.id) || (!conPago.has(r.id) && r.creadaEn < limite),
+      (r) => !enPie.has(r.id) && (conPago.has(r.id) || r.creadaEn < limite),
     );
 
     if (sinPago.length === 0) return reservas;

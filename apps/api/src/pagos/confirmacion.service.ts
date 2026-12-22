@@ -5,7 +5,7 @@ import {
   Prisma,
   Transaccion,
 } from '../generated/prisma/client';
-import { esSaturacion, reintentarSiHayDeadlock } from '../prisma/errores';
+import { noRespondioATiempo, reintentarSiHayDeadlock } from '../prisma/errores';
 import { PrismaService } from '../prisma/prisma.service';
 import { transicionar } from './estados';
 import { PasarelaPago, ResultadoPago } from './pasarela.port';
@@ -35,16 +35,21 @@ export interface ResultadoConfirmacion {
 }
 
 /**
- * Cuánto insiste en anotar un pago que la pasarela ya respondió, si la base está saturada:
- * hasta tres esperas de 10 segundos. Prisma se rinde a los 2, que alcanza para pedirle a
- * alguien que pruebe de nuevo, no para perder un cobro.
+ * Cuánto insiste en anotar un pago que la pasarela ya respondió, si la base no responde a
+ * tiempo: hasta tres veces, con 10 segundos para empezar y 15 para terminar. Prisma se rinde
+ * a los 2 y a los 5, que alcanza para pedirle a alguien que pruebe de nuevo, no para perder
+ * un cobro.
  */
 const INTENTOS_DE_REGISTRO = 3;
 const ESPERA_POR_INTENTO_MS = 10_000;
+const PLAZO_POR_INTENTO_MS = 15_000;
 
 @Injectable()
 export class ConfirmacionService {
   private readonly log = new Logger('Pagos');
+
+  /** Las confirmaciones que están corriendo, por token. */
+  private readonly enCurso = new Map<string, Promise<ResultadoConfirmacion>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -56,8 +61,30 @@ export class ConfirmacionService {
    *
    * Las pasarelas reintentan el callback y la gente recarga la página de retorno. Sin
    * esto, la misma vuelta crea dos reservas del mismo bloque o cobra dos veces.
+   *
+   * Quien llega mientras otra vuelta del mismo pago se está anotando espera esa misma: con
+   * la base saturada tarda, y es justo cuando la gente recarga (T435). **Su efecto no
+   * corre**, porque lo corre la primera: lo que se haga después de confirmar y no se pueda
+   * repetir, como un correo, depende de que el efecto propio haya corrido.
    */
   async confirmar(
+    tokenPasarela: string,
+    aplicarEfecto?: EfectoDePago,
+  ): Promise<ResultadoConfirmacion> {
+    const enCurso = this.enCurso.get(tokenPasarela);
+
+    if (enCurso) return enCurso;
+
+    const confirmacion = this.confirmarYAnotar(
+      tokenPasarela,
+      aplicarEfecto,
+    ).finally(() => this.enCurso.delete(tokenPasarela));
+    this.enCurso.set(tokenPasarela, confirmacion);
+
+    return confirmacion;
+  }
+
+  private async confirmarYAnotar(
     tokenPasarela: string,
     aplicarEfecto?: EfectoDePago,
   ): Promise<ResultadoConfirmacion> {
@@ -86,7 +113,11 @@ export class ConfirmacionService {
       // segundo `commit` del mismo token —se vio así contra integración en T17—. Si
       // mientras tanto la otra llamada ya resolvió la transacción, esto no es una
       // falla: quien recargó la página tiene que ver su pago, no un error.
-      const resuelta = await this.esperarAQueOtroResuelva(transaccion.id);
+      // Si no se puede leer, vale el error de la pasarela: el de la base saturada invita a
+      // probar de nuevo, y no se sabe si cobró.
+      const resuelta = await this.esperarAQueOtroResuelva(transaccion.id).catch(
+        () => null,
+      );
 
       if (resuelta) return this.resultadoGuardado(resuelta);
 
@@ -155,13 +186,13 @@ export class ConfirmacionService {
 
     const confirmada = await this.insistirEnRegistrar(registrar).catch(
       (error: unknown) => {
-        if (!esSaturacion(error)) throw error;
+        if (!noRespondioATiempo(error)) throw error;
 
         // La pasarela ya respondió y puede haber cobrado. **No sale como saturación**: su
         // mensaje invita a probar de nuevo, y acá probar de nuevo es pagar dos veces.
         throw new Error(
           `Transacción ${transaccion.id}: la pasarela respondió ${resultado.estado} y no se ` +
-            'alcanzó a registrar, sin conexiones a la base. Revisar a mano.',
+            'alcanzó a registrar: la base no respondió a tiempo. Revisar a mano.',
           { cause: error },
         );
       },
@@ -189,11 +220,11 @@ export class ConfirmacionService {
   }
 
   /**
-   * Anota el resultado de la pasarela, insistiendo si la base está saturada o si la
+   * Anota el resultado de la pasarela, insistiendo si la base no responde a tiempo o si la
    * transacción choca con otra escritura (T437).
    *
-   * **Repite solo la escritura en la base, nunca la llamada a la pasarela.** Es seguro: en
-   * los dos casos no quedó nada escrito, y el pago se anota solo si sigue `PENDIENTE`.
+   * **Repite solo la escritura en la base, nunca la llamada a la pasarela.** Es seguro: va
+   * todo en una transacción, y el pago se anota solo si sigue `PENDIENTE`.
    */
   private async insistirEnRegistrar<T>(
     registrar: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -203,10 +234,11 @@ export class ConfirmacionService {
         return await reintentarSiHayDeadlock(() =>
           this.prisma.$transaction(registrar, {
             maxWait: ESPERA_POR_INTENTO_MS,
+            timeout: PLAZO_POR_INTENTO_MS,
           }),
         );
       } catch (error) {
-        if (!esSaturacion(error) || intento >= INTENTOS_DE_REGISTRO)
+        if (!noRespondioATiempo(error) || intento >= INTENTOS_DE_REGISTRO)
           throw error;
       }
     }
@@ -215,7 +247,8 @@ export class ConfirmacionService {
   /**
    * Espera a que la otra llamada termine de escribir, o se rinde.
    *
-   * Cuando dos callbacks llegan juntos, la perdedora recibe el 422 de la pasarela
+   * Solo entre procesos distintos: en el mismo, la segunda espera a la primera en
+   * `confirmar`. Cuando dos callbacks llegan juntos, la perdedora recibe el 422 de la pasarela
    * **antes** de que la ganadora alcance a cerrar su transacción de base: releer al
    * instante muestra la fila todavía pendiente. Sin esta espera, quien recargó la
    * página ve un error por un pago que sí se procesó.

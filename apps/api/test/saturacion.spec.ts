@@ -15,8 +15,8 @@ import {
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { MINUTOS_PARA_EXPIRAR } from '../src/pagos/expiracion';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
-import { esSaturacion } from '../src/prisma/errores';
-import { PrismaService } from '../src/prisma/prisma.service';
+import { esSaturacion, reintentarSiHayDeadlock } from '../src/prisma/errores';
+import { conexionesDesde, PrismaService } from '../src/prisma/prisma.service';
 import { ReservaRepository } from '../src/reservas/reserva.repository';
 
 /**
@@ -153,7 +153,7 @@ describe('Saturación de la base', () => {
     let ocupadas: Promise<unknown> = Promise.resolve();
     crear.mockImplementation(async (datos) => {
       ocupadas = Promise.all(
-        Array.from({ length: 5 }, () =>
+        Array.from({ length: conexionesDesde(process.env.DB_CONEXIONES) }, () =>
           prisma.$queryRaw`SELECT SLEEP(3)`.then(() => undefined),
         ),
       );
@@ -187,7 +187,7 @@ describe('Saturación de la base', () => {
     expect(body).toEqual({
       motivo: 'SATURADO',
       message:
-        'Hay muchas personas usando el sitio. Espera unos segundos y prueba de nuevo.',
+        'No pudimos llevarte al pago: hay muchas personas usando el sitio. La hora puede quedar tomada unos 15 minutos: elige otra o prueba de nuevo más tarde.',
     });
   });
 
@@ -213,6 +213,16 @@ describe('Saturación de la base', () => {
         creadaEn: new Date(Date.now() - (MINUTOS_PARA_EXPIRAR + 1) * 60_000),
       },
     });
+    expect(await estaTomada()).toBe(false);
+  });
+
+  it('**ni la que Webpay rechazó y no se alcanzó a liberar**', async () => {
+    const { body } = await reservar();
+    await prisma.transaccion.update({
+      where: { tokenPasarela: body.tokenPasarela! },
+      data: { estado: EstadoTransaccion.RECHAZADA },
+    });
+
     expect(await estaTomada()).toBe(false);
   });
 
@@ -245,8 +255,9 @@ describe('Saturación de la base', () => {
         const cobrado = await confirmar(token);
         // Más de los 2 segundos que Prisma espera por defecto.
         ocupadas = Promise.all(
-          Array.from({ length: 5 }, () =>
-            prisma.$queryRaw`SELECT SLEEP(3)`.then(() => undefined),
+          Array.from(
+            { length: conexionesDesde(process.env.DB_CONEXIONES) },
+            () => prisma.$queryRaw`SELECT SLEEP(3)`.then(() => undefined),
           ),
         );
         await new Promise((listo) => setTimeout(listo, 100));
@@ -262,8 +273,16 @@ describe('Saturación de la base', () => {
       expect(pasarela.confirmaciones).toHaveLength(1);
     });
 
+    type EnTransaccion = (
+      trabajo: (tx: Prisma.TransactionClient) => Promise<unknown>,
+      opciones?: { maxWait?: number; timeout?: number },
+    ) => Promise<unknown>;
+
+    /** La transacción de verdad, para envolverla. */
+    const enLaBase = () => prisma.$transaction.bind(prisma) as EnTransaccion;
+
     it.each([
-      ['no alcanza a empezar', () => sinTurno()],
+      ['no alcanza a empezar', sinTurno],
       [
         'choca con otra escritura',
         () =>
@@ -272,17 +291,64 @@ describe('Saturación de la base', () => {
             clientVersion: '7.10.0',
           }),
       ],
+      [
+        'se pasa de su plazo',
+        () =>
+          new Prisma.PrismaClientKnownRequestError(
+            'Transaction already closed: the timeout for this transaction was 5000 ms.',
+            { code: 'P2028', clientVersion: '7.10.0' },
+          ),
+      ],
     ])('si %s dos veces, insiste y queda registrado', async (_, falla) => {
       const { body } = await reservar();
+      const transaccion = enLaBase();
+      // Falla después de escribir: la base deshace todo y hay que repetirlo entero.
+      const escribeYFalla: EnTransaccion = (trabajo, opciones) =>
+        transaccion(async (tx) => {
+          await trabajo(tx);
+          throw falla();
+        }, opciones);
       jest
         .spyOn(prisma, '$transaction')
-        .mockRejectedValueOnce(falla())
-        .mockRejectedValueOnce(falla());
+        .mockImplementationOnce(escribeYFalla)
+        .mockImplementationOnce(escribeYFalla);
 
       const vuelta = await volverDeWebpay(body.tokenPasarela!);
 
       expect(vuelta.status).toBe(302);
       expect(await estadoDelPago(body.tokenPasarela!)).toEqual(PAGADA);
+    });
+
+    it('**quien recarga mientras se registra espera ese mismo registro**', async () => {
+      const { body } = await reservar();
+      const pasarela: PasarelaFake = app.get(PasarelaPago);
+      pasarela.confirmaciones.length = 0;
+      // Como Webpay: la segunda confirmación del mismo token es un error.
+      pasarela.fallarEnConfirmacionRepetida = true;
+      const transaccion = enLaBase();
+      const lenta: EnTransaccion = async (trabajo, opciones) => {
+        // Más del medio segundo que se espera a otro proceso.
+        await new Promise((listo) => setTimeout(listo, 1_500));
+        return transaccion(trabajo, opciones);
+      };
+      jest.spyOn(prisma, '$transaction').mockImplementationOnce(lenta);
+
+      try {
+        const primera = volverDeWebpay(body.tokenPasarela!).then((r) => r);
+        await new Promise((listo) => setTimeout(listo, 200));
+        const vueltas = await Promise.all([
+          primera,
+          volverDeWebpay(body.tokenPasarela!).then((r) => r),
+        ]);
+
+        for (const vuelta of vueltas) {
+          expect(vuelta.status).toBe(302);
+          expect(vuelta.headers.location).not.toContain('error=');
+        }
+        expect(pasarela.confirmaciones).toHaveLength(1);
+      } finally {
+        pasarela.fallarEnConfirmacionRepetida = false;
+      }
     });
 
     it('**si no hay caso, no invita a probar de nuevo: sería pagar dos veces**', async () => {
@@ -377,6 +443,25 @@ describe('Saturación de la base', () => {
       }
     });
 
+    it('**una base apagada no es saturación: tiene que verse como la falla que es**', async () => {
+      const apagada = new PrismaClient({
+        adapter: new PrismaMariaDb({
+          host: '127.0.0.1',
+          port: 1,
+          user: 'nadie',
+          connectionLimit: 1,
+          acquireTimeout: 300,
+        }),
+      });
+      const error: unknown = await apagada.cancha
+        .count()
+        .catch((e: unknown) => e);
+      await apagada.$disconnect();
+
+      expect(error).toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
+      expect(esSaturacion(error)).toBe(false);
+    });
+
     it('una transacción que empezó y se pasó de su plazo no es saturación', async () => {
       const error: unknown = await cliente
         .$transaction(
@@ -391,5 +476,33 @@ describe('Saturación de la base', () => {
       expect(error).toMatchObject({ code: 'P2028' });
       expect(esSaturacion(error)).toBe(false);
     });
+  });
+
+  it('**un deadlock en una sentencia a mano también se repite**', async () => {
+    const otra = await prisma.cancha.create({
+      data: { nombre: `${NOMBRE_CANCHA} bis`, superficie: Superficie.ARCILLA },
+      select: { id: true },
+    });
+    let intentos = 0;
+    const bloquear = (primera: number, segunda: number) =>
+      reintentarSiHayDeadlock(() => {
+        intentos += 1;
+        return prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM cancha WHERE id = ${primera} FOR UPDATE`;
+          await new Promise((listo) => setTimeout(listo, 200));
+          await tx.$queryRaw`SELECT id FROM cancha WHERE id = ${segunda} FOR UPDATE`;
+        });
+      });
+
+    try {
+      await Promise.all([
+        bloquear(canchaId, otra.id),
+        bloquear(otra.id, canchaId),
+      ]);
+    } finally {
+      await prisma.cancha.delete({ where: { id: otra.id } });
+    }
+
+    expect(intentos).toBeGreaterThan(2);
   });
 });

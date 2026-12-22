@@ -25,6 +25,26 @@ const CODIGO_CONFLICTO = 'P2034';
  */
 const INTENTOS_ANTE_DEADLOCK = 5;
 
+/** Lo que el driver dijo de un error de la base. */
+function delDriver(
+  error: Prisma.PrismaClientKnownRequestError,
+): { kind?: unknown; code?: unknown; cause?: unknown } | undefined {
+  return (
+    error.meta?.driverAdapterError as
+      | { cause?: { kind?: unknown; code?: unknown; cause?: unknown } }
+      | undefined
+  )?.cause;
+}
+
+/** En una sentencia a mano, Prisma no usa su código: el deadlock queda en lo del driver. */
+function esDeadlock(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === CODIGO_CONFLICTO ||
+      delDriver(error)?.kind === 'TransactionWriteConflict')
+  );
+}
+
 /**
  * Repite el trabajo si la base lo abortó por un deadlock. Cualquier otro error pasa.
  *
@@ -46,11 +66,7 @@ export async function reintentarSiHayDeadlock<T>(
     try {
       return await trabajo();
     } catch (error) {
-      const esConflicto =
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === CODIGO_CONFLICTO;
-
-      if (!esConflicto || intento >= INTENTOS_ANTE_DEADLOCK) throw error;
+      if (!esDeadlock(error) || intento >= INTENTOS_ANTE_DEADLOCK) throw error;
 
       // Unos milisegundos al azar: los dos que chocaron reintentarían a la vez y
       // volverían a chocar.
@@ -59,8 +75,23 @@ export async function reintentarSiHayDeadlock<T>(
   }
 }
 
-/** El driver esperó 10 segundos y ninguna de las conexiones se desocupó. */
-const SIN_CONEXION_LIBRE = 45028;
+/** El driver esperó 10 segundos y no consiguió una conexión. */
+const SIN_CONEXION = 45028;
+
+/** La transacción no alcanzó a empezar, o empezó y se pasó de su plazo. */
+const CODIGO_PLAZO = 'P2028';
+
+/**
+ * Si la base no respondió a tiempo, por lo que sea: saturada, apagada o con la transacción
+ * esperando a otra. Más amplio que `esSaturacion`: es para insistir con algo que se puede
+ * repetir sin riesgo (T437), no para explicárselo a la persona.
+ */
+export function noRespondioATiempo(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === CODIGO_PLAZO || delDriver(error)?.code === SIN_CONEXION)
+  );
+}
 
 /**
  * Si la base no alcanzó a atender porque todas las conexiones estaban ocupadas (T433).
@@ -72,16 +103,18 @@ const SIN_CONEXION_LIBRE = 45028;
  * El primer caso se reconoce por el texto porque `P2028` es también el código de una
  * transacción que sí empezó y se pasó de su plazo. Hay una prueba contra la base de verdad:
  * si Prisma cambia la frase, falla ahí.
+ *
+ * El segundo trae una causa cuando el driver no pudo abrir ninguna conexión: la base está
+ * apagada o no acepta la clave. Eso no es saturación, y tiene que verse como la falla que es.
  */
 export function esSaturacion(error: unknown): boolean {
   if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
 
-  if (error.code === 'P2028') {
+  if (error.code === CODIGO_PLAZO) {
     return error.message.includes('Unable to start a transaction');
   }
 
-  const delDriver = error.meta?.driverAdapterError as
-    { cause?: { code?: unknown } } | undefined;
+  const causa = delDriver(error);
 
-  return delDriver?.cause?.code === SIN_CONEXION_LIBRE;
+  return causa?.code === SIN_CONEXION && causa.cause === undefined;
 }

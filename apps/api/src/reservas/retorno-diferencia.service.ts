@@ -106,9 +106,16 @@ export class RetornoDeDiferencia {
       };
     }
 
+    // Si esta vuelta es la que aplicó el pago: otra a la vez también vuelve autorizada, y
+    // el aviso sale una sola vez.
+    let loApliqueYo = false;
+
     const resultado = await this.confirmacion.confirmar(
       tokenPasarela,
-      (tx, pago) => aplicarElCambio(tx, pago.conceptoId, pago.id),
+      async (tx, pago) => {
+        await aplicarElCambio(tx, pago.conceptoId, pago.id);
+        loApliqueYo = true;
+      },
     );
 
     // Con el monto que no cuadra, `pagos` la deja AUTORIZADA para revisión y sin aplicar
@@ -131,7 +138,9 @@ export class RetornoDeDiferencia {
       this.eventos.cambio(despues.inicio);
       // Solo acá, donde el cambio se aplicó (T109): rechazada, anulada o sin mover no
       // cambió nada, y la recarga de esta página cae antes, en `yaResuelta`.
-      await this.avisos.cambio(transaccion.conceptoId, antes);
+      if (loApliqueYo) {
+        await this.avisos.cambio(transaccion.conceptoId, antes);
+      }
 
       return { estado: 'CAMBIADA', token: antes.token, motivo: null };
     }
