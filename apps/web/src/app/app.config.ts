@@ -1,6 +1,6 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideClientHydration } from '@angular/platform-browser';
-import { provideHttpClient, withFetch } from '@angular/common/http';
+import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import {
   provideRouter,
   TitleStrategy,
@@ -10,6 +10,7 @@ import {
 } from '@angular/router';
 
 import { routes } from './app.routes';
+import { reintentarLecturas } from './core/reintento';
 import { Seo } from './seo/seo';
 import { proveerMaterial } from './ui/material';
 
@@ -19,7 +20,7 @@ export const appConfig: ApplicationConfig = {
     // El navegador reutiliza el HTML prerenderizado en vez de volver a dibujarlo (T360, D3). Trae
     // la hidratación incremental y la repetición de eventos: un clic antes de hidratar no se pierde.
     provideClientHydration(),
-    provideHttpClient(withFetch()),
+    provideHttpClient(withFetch(), withInterceptors([reintentarLecturas])),
     // Las opciones de Angular Material para toda la web (T240).
     proveerMaterial(),
     // La transición entre rutas la hace el navegador con la View Transitions API.

@@ -1,4 +1,5 @@
 import {
+  horaDeReloj,
   hoyEnElClub,
   instanteEnElClub,
   mesEnElClub,
@@ -160,6 +161,59 @@ describe('instanteEnElClub', () => {
 
     // Y el 29 de febrero de un año bisiesto sí existe. En verano, por eso 11:00Z.
     expect(instante('2028-02-29', '08:00')).toBe('2028-02-29T11:00:00.000Z');
+  });
+});
+
+/**
+ * T436. La grilla de un día pide las mismas pocas horas miles de veces, y leer el calendario
+ * de zonas en cada una era casi todo lo que tardaba.
+ */
+describe('instanteEnElClub recuerda lo que ya convirtió', () => {
+  const lecturas = () =>
+    jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('la segunda vez no vuelve a leer el calendario de zonas', () => {
+    const primera = instanteEnElClub('2043-01-10', '19:00');
+    const espia = lecturas();
+
+    expect(instanteEnElClub('2043-01-10', '19:00')).toEqual(primera);
+    expect(espia).not.toHaveBeenCalled();
+  });
+
+  it('no confunde el mismo reloj de invierno con el de verano', () => {
+    for (let vez = 0; vez < 2; vez++) {
+      expect(instanteEnElClub('2043-07-10', '19:00').toISOString()).toBe(
+        '2043-07-10T23:00:00.000Z',
+      );
+      expect(instanteEnElClub('2043-01-10', '19:00').toISOString()).toBe(
+        '2043-01-10T22:00:00.000Z',
+      );
+    }
+  });
+
+  it('**quien cambia la fecha que recibió no le cambia la hora al siguiente**', () => {
+    instanteEnElClub('2043-01-11', '08:00').setUTCFullYear(1999);
+
+    expect(instanteEnElClub('2043-01-11', '08:00').toISOString()).toBe(
+      '2043-01-11T11:00:00.000Z',
+    );
+  });
+
+  it('**no guarda sin fin**: la fecha la elige cualquiera que consulte', () => {
+    instanteEnElClub('2043-01-12', '08:00');
+
+    // Más horas distintas que el tope: 1440 minutos por día.
+    for (let dia = 13; dia < 17; dia++) {
+      for (let minuto = 0; minuto < 1440; minuto++) {
+        instanteEnElClub(`2043-01-${dia}`, horaDeReloj(minuto));
+      }
+    }
+    const espia = lecturas();
+    instanteEnElClub('2043-01-12', '08:00');
+
+    expect(espia).toHaveBeenCalled();
   });
 });
 

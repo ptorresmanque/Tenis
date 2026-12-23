@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Post, Query, Redirect } from '@nestjs/common';
 
 import { api, web } from '../comun/urls';
+import { reservaOSaturado } from '../prisma/saturacion';
 import { reservaDeNoSocioDeCuerpo } from './no-socio.dto';
 import {
   PagoDeReservaIniciado,
@@ -15,9 +16,10 @@ export class NoSocioController {
   /** Sin sesión a propósito: pedir cuenta antes de dejar pagar espanta al visitante. */
   @Post('no-socio')
   reservar(@Body() cuerpo: unknown): Promise<PagoDeReservaIniciado> {
-    return this.reservas.iniciar(
-      reservaDeNoSocioDeCuerpo(cuerpo),
-      `${api()}/reservas/retorno`,
+    const datos = reservaDeNoSocioDeCuerpo(cuerpo);
+
+    return reservaOSaturado(() =>
+      this.reservas.iniciar(datos, `${api()}/reservas/retorno`),
     );
   }
 
