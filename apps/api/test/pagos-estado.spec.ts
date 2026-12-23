@@ -108,13 +108,15 @@ describe('GET /pagos/estado', () => {
 
   it.each([
     [EstadoTransaccion.PENDIENTE, false, 'POR_REGISTRAR'],
-    [EstadoTransaccion.AUTORIZADA, false, 'POR_REGISTRAR'],
+    // Ya resueltos: su pantalla de siempre los cuenta, aunque haya pasado el minuto.
+    [EstadoTransaccion.AUTORIZADA, false, 'REGISTRADO'],
+    [EstadoTransaccion.ANULADA, false, 'REGISTRADO'],
     [EstadoTransaccion.AUTORIZADA, true, 'EN_REVISION'],
     [EstadoTransaccion.EXPIRADA, true, 'EN_REVISION'],
     // Vencido y sin marca no alcanza para decir «no te cobramos»: puede que falte consultarlo.
     [EstadoTransaccion.EXPIRADA, false, 'VENCIDO'],
     // Un rechazo sigue siendo un rechazo, con su pantalla de siempre.
-    [EstadoTransaccion.RECHAZADA, true, 'POR_REGISTRAR'],
+    [EstadoTransaccion.RECHAZADA, true, 'REGISTRADO'],
   ])(
     '**%s, por revisar %s: %s** (T445)',
     async (guardado, requiereRevision, esperado) => {

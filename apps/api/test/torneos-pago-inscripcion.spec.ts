@@ -1337,6 +1337,30 @@ describe('El pago de la inscripción a un torneo', () => {
     ).toMatchObject({ estado: 'AUTORIZADA', requiereRevision: true });
   });
 
+  it('**volver con un pago viejo no suelta el cupo si hay otro en curso** (T446)', async () => {
+    const { id, token } = (await inscribirse().expect(201)).body as {
+      id: number;
+      token: string;
+    };
+    const pagar = () =>
+      request(app.getHttpServer())
+        .post(`/api/torneos/inscripciones/${token}/pago`)
+        .expect(201);
+    await pagar();
+    const viejo = await prisma.transaccion.findFirstOrThrow({
+      where: { concepto: 'INSCRIPCION_TORNEO', conceptoId: id },
+    });
+    await prisma.transaccion.update({
+      where: { id: viejo.id },
+      data: { estado: 'EXPIRADA' },
+    });
+    await pagar();
+
+    await app.get(PagoDeInscripcion).confirmar(viejo.tokenPasarela!);
+
+    expect(await prisma.inscripcionTorneo.count({ where: { id } })).toBe(1);
+  });
+
   it('iniciar el pago exige la llave, no el número', async () => {
     const inscripcion = (await inscribirse().expect(201)).body as {
       id: number;

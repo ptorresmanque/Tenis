@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { AppModule } from '../src/app.module';
@@ -247,6 +248,25 @@ describe('Expiración y anulación', () => {
       );
     });
 
+    it('**si la base falla al anotar la respuesta, el cobro igual queda «Por revisar»**', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const { transaccionId } = await vencida(cobrar);
+      const consultar = pasarela.consultar.bind(
+        pasarela,
+      ) as PasarelaFake['consultar'];
+      jest.spyOn(pasarela, 'consultar').mockImplementation((token) => {
+        // Desde acá la base ya no escribe.
+        jest
+          .spyOn(prisma.transaccion, 'updateMany')
+          .mockRejectedValue(new Error('sin conexiones'));
+        return consultar(token);
+      });
+
+      await barrerYEsperar();
+
+      expect((await guardada(transaccionId)).requiereRevision).toBe(true);
+    });
+
     it('uno que nunca llegó a la pasarela no se consulta', async () => {
       const { transaccionId } = await vencida();
       await prisma.transaccion.update({
@@ -276,9 +296,10 @@ describe('Expiración y anulación', () => {
 
       await expiracion.barrerSiToca();
 
+      // Queda marcado desde ya: si la consulta se corta, el club igual se entera.
       expect(await guardada(transaccionId)).toMatchObject({
         estado: EstadoTransaccion.EXPIRADA,
-        requiereRevision: false,
+        requiereRevision: true,
       });
 
       responder();

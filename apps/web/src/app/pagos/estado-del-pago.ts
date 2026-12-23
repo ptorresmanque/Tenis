@@ -16,7 +16,7 @@ import { LO_HECHO } from '../ui/material';
 /** Espejo de `EstadoDelPago` en la API. */
 interface Pago {
   /** `VENCIDO` no dice si se cobró: eso lo averigua el retorno. */
-  estado: 'POR_REGISTRAR' | 'EN_REVISION' | 'VENCIDO';
+  estado: 'POR_REGISTRAR' | 'REGISTRADO' | 'EN_REVISION' | 'VENCIDO';
   pagado: 'RESERVA' | 'CAMBIO_DE_RESERVA' | 'CUOTA' | 'INSCRIPCION_TORNEO';
   montoClp: number;
   codigo: string;
@@ -156,7 +156,7 @@ export class EstadoDelPago {
   });
 
   constructor() {
-    // En el fragmento, que no viaja al servidor ni queda en su registro de visitas.
+    // En el fragmento, para que la dirección de esta página no lleve el token al servidor.
     const { fragment: token, queryParamMap } = inject(ActivatedRoute).snapshot;
     // Lo pone el retorno después de preguntarle a Webpay. No basta solo: la dirección la puede
     // escribir cualquiera, y el pago además tiene que estar vencido.
@@ -169,7 +169,9 @@ export class EstadoDelPago {
     timer(Math.max(0, primeraVuelta(token) + PLAZO_MS - Date.now()))
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
-        if (this.vista() === 'registrando') this.vista.set('en-revision');
+        if (this.vista() === 'registrando' && this.pago()?.estado !== 'REGISTRADO') {
+          this.vista.set('en-revision');
+        }
       });
 
     // `exhaustMap`: con la base ahogada, una consulta lenta no se junta con la siguiente.
@@ -190,6 +192,8 @@ export class EstadoDelPago {
       )
       .subscribe(({ pago, vuelta }) => {
         this.pago.set(pago);
+        // Aunque haya pasado el minuto: su pantalla de siempre ya puede contarlo.
+        if (pago.estado === 'REGISTRADO') this.vista.set('registrando');
         if (pago.estado === 'EN_REVISION') this.vista.set('en-revision');
         if (pago.estado === 'VENCIDO' && sinCobro) this.vista.set('vencido');
         // La primera solo trae los datos: el retorno acaba de mandar a la persona acá, y volver
@@ -197,7 +201,8 @@ export class EstadoDelPago {
         if (vuelta === 0 || this.vista() !== 'registrando') return;
 
         this.volviendo = true;
-        location.assign(pago.retorno);
+        // Sin dejar rastro en el historial: «Atrás» no debe traer de vuelta esta página.
+        location.replace(pago.retorno);
       });
   }
 
@@ -222,8 +227,8 @@ export class EstadoDelPago {
 }
 
 /**
- * Cuándo llegó por primera vez con este pago. Se guarda en la pestaña porque el retorno puede
- * mandarla acá varias veces, y el minuto se cuenta desde la primera.
+ * Cuándo llegó la persona por primera vez con este pago. Se guarda en la pestaña porque el retorno
+ * puede mandarla acá varias veces, y el minuto se cuenta desde la primera.
  */
 function primeraVuelta(token: string): number {
   const llave = `pago:${token}`;

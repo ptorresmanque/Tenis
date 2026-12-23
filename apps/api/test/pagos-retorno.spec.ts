@@ -112,6 +112,28 @@ describe('Los cuatro retornos de Webpay', () => {
   const estadoDe = async (id: number) =>
     (await prisma.transaccion.findUniqueOrThrow({ where: { id } })).estado;
 
+  /** Si el pago tuvo su efecto de verdad: la reserva, el cambio, la cuota o el cupo. */
+  const loPagado = async (ruta: string) => {
+    if (ruta.startsWith('/api/cuotas')) {
+      const { estado } = await prisma.cuota.findUniqueOrThrow({
+        where: { id: cuotaId },
+      });
+      return estado === 'PAGADA';
+    }
+    if (ruta.startsWith('/api/torneos')) {
+      const { estadoPago } = await prisma.inscripcionTorneo.findUniqueOrThrow({
+        where: { id: inscripcionId },
+      });
+      return estadoPago === EstadoPagoInscripcion.PAGADA;
+    }
+    const reserva = await prisma.reserva.findUniqueOrThrow({
+      where: { id: reservaId },
+    });
+    return ruta.endsWith('diferencia')
+      ? reserva.fin.getTime() - reserva.inicio.getTime() === 90 * 60 * 1000
+      : reserva.estado === EstadoReserva.CONFIRMADA;
+  };
+
   /** Suelta la respuesta que Webpay está demorando. */
   let responder = () => {};
 
@@ -259,6 +281,7 @@ describe('Los cuatro retornos de Webpay', () => {
       base.mockRestore();
       expect(await volver(ruta, tokenPasarela)).toMatch(deSiempre);
       expect(await estadoDe(transaccionId)).toBe(EstadoTransaccion.AUTORIZADA);
+      expect(await loPagado(ruta)).toBe(true);
       // Un solo `commit` en total.
       expect(pasarela.confirmaciones).toEqual([tokenPasarela]);
     },

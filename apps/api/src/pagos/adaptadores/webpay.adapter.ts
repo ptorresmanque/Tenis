@@ -109,9 +109,12 @@ export class WebpayAdapter extends PasarelaPago {
       return respuesta.vci ? 'SIN_CONFIRMAR' : 'SIN_PAGAR';
     }
 
-    // Sin código no hay un resultado final. Darlo por rechazado le diría a alguien que no se le
-    // cobró sin saberlo.
-    if (typeof respuesta?.response_code !== 'number') {
+    // Solo estos dos son un resultado final. Dar otro por rechazado le diría a alguien que no se
+    // le cobró sin saberlo.
+    const cobrado =
+      respuesta?.status === 'AUTHORIZED' && respuesta.response_code === 0;
+
+    if (!respuesta || !(cobrado || respuesta.status === 'FAILED')) {
       throw new Error('Webpay no dijo cómo quedó la transacción.');
     }
 

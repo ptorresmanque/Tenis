@@ -311,6 +311,44 @@ describe('EstadoDelPago', () => {
       expect(titulo()).toBe('Se acabó el tiempo para pagar');
     });
 
+    it('**registrado pasado el minuto: vuelve a su pantalla de siempre, y no dice «en revisión»**', async () => {
+      abrir();
+      await pasar(60_000);
+      fixture.destroy();
+      TestBed.resetTestingModule();
+
+      abrir();
+      await pasar(0);
+      await responder({ ...PAGO, estado: 'REGISTRADO' });
+      expect(titulo()).toBe('Estamos registrando tu pago');
+
+      await pasar(5_000);
+      await responder({ ...PAGO, estado: 'REGISTRADO' });
+      expect(location.hash).toBe('#el-retorno');
+    });
+
+    it('registrado justo antes del minuto, el minuto no lo pone en revisión', async () => {
+      sessionStorage.setItem('pago:tok/1', String(Date.now() - 58_000));
+      abrir();
+      await pasar(0);
+      await responder({ ...PAGO, estado: 'REGISTRADO' });
+      await pasar(3_000);
+
+      expect(titulo()).toBe('Estamos registrando tu pago');
+    });
+
+    it('**no se queda en el historial: «Atrás» no trae de vuelta esta página**', async () => {
+      const antes = history.length;
+      abrir();
+      await pasar(0);
+      await responder();
+      await pasar(5_000);
+      await responder();
+
+      expect(location.hash).toBe('#el-retorno');
+      expect(history.length).toBe(antes);
+    });
+
     it('**vencido, sin saber si se cobró: no lo afirma, vuelve al retorno a preguntarlo**', async () => {
       abrir();
       await pasar(0);

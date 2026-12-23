@@ -6,7 +6,7 @@ import {
   Query,
 } from '@nestjs/common';
 
-import { ConceptoPago } from '../generated/prisma/client';
+import { ConceptoPago, EstadoTransaccion } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { FinalDelPago, finalDelPago } from './retorno';
 
@@ -15,10 +15,11 @@ type Pagado = ConceptoPago | 'CAMBIO_DE_RESERVA';
 
 export interface EstadoDelPago {
   /**
-   * `POR_REGISTRAR` se resuelve volviendo al retorno. `VENCIDO` no dice si se cobró: eso lo
-   * sabe el retorno, que le pregunta a Webpay.
+   * `POR_REGISTRAR` y `REGISTRADO` se resuelven volviendo al retorno; el segundo, aunque haya
+   * pasado el minuto, porque su pantalla de siempre ya lo cuenta. `VENCIDO` no dice si se
+   * cobró: eso lo sabe el retorno, que le pregunta a Webpay.
    */
-  estado: FinalDelPago | 'POR_REGISTRAR';
+  estado: FinalDelPago | 'POR_REGISTRAR' | 'REGISTRADO';
   pagado: Pagado;
   montoClp: number;
   /** La `referencia`: con ella lo busca el club en Finanzas › Pagos. */
@@ -79,7 +80,11 @@ export class EstadoDelPagoController {
     const pagado = await this.pagado(pago);
 
     return {
-      estado: finalDelPago(pago) ?? 'POR_REGISTRAR',
+      estado:
+        finalDelPago(pago) ??
+        (pago.estado === EstadoTransaccion.PENDIENTE
+          ? 'POR_REGISTRAR'
+          : 'REGISTRADO'),
       pagado,
       montoClp: pago.montoClp,
       codigo: pago.referencia,

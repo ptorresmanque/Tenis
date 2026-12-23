@@ -115,8 +115,13 @@ export class ConfirmacionService {
       // Ya resuelta. Se responde con lo guardado **sin confirmar con la pasarela**:
       // contra Webpay, un segundo commit del mismo token es un error, así que
       // preguntar de nuevo convertiría una recarga de página en una falla.
+      const guardado = await this.resultadoGuardado(
+        transaccion,
+        this.sinAnotar.get(tokenPasarela),
+      );
       this.sinAnotar.delete(tokenPasarela);
-      return this.resultadoGuardado(transaccion);
+
+      return guardado;
     }
 
     let resultado = this.sinAnotar.get(tokenPasarela);
@@ -225,17 +230,21 @@ export class ConfirmacionService {
       },
     );
 
-    this.sinAnotar.delete(tokenPasarela);
-
     if (confirmada === null) {
       // La perdedora responde con lo que escribió la ganadora, no con un error: para
       // quien recargó la página, el pago salió bien y eso es lo que tiene que ver.
-      return this.resultadoGuardado(
+      const guardado = await this.resultadoGuardado(
         await this.prisma.transaccion.findUniqueOrThrow({
           where: { id: transaccion.id },
         }),
+        resultado,
       );
+      this.sinAnotar.delete(tokenPasarela);
+
+      return guardado;
     }
+
+    this.sinAnotar.delete(tokenPasarela);
 
     return {
       transaccionId: confirmada.id,
@@ -328,22 +337,26 @@ export class ConfirmacionService {
   /**
    * El resultado de una transacción ya resuelta.
    *
-   * Si está `EXPIRADA` y sin marcar, primero se consulta si se cobró: el barrido de los 15
+   * Si está `EXPIRADA` y no se sabe si se cobró, primero se averigua: el barrido de los 15
    * minutos ya liberó la hora, así que un cobro es plata que entró sin nada a cambio y queda
-   * para revisión. Si no lo hubo, no hay nada que revisar (T445).
+   * para revisión. Si no lo hubo, no hay nada que revisar (T445). Con el código de autorización
+   * ya se sabe, y lo que el club revisó está resuelto.
    */
   private async resultadoGuardado(
     guardada: Transaccion,
+    conocido?: ResultadoPago,
   ): Promise<ResultadoConfirmacion> {
     let transaccion = guardada;
 
     if (
       transaccion.estado === EstadoTransaccion.EXPIRADA &&
-      !transaccion.requiereRevision
+      transaccion.codigoAutorizacion === null &&
+      transaccion.revisadaEn === null
     ) {
       await this.expiracion.revisarSiSeCobro(
         transaccion.id,
         transaccion.tokenPasarela!,
+        conocido,
       );
       transaccion = await this.prisma.transaccion.findUniqueOrThrow({
         where: { id: transaccion.id },

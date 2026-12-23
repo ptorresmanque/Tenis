@@ -260,6 +260,9 @@ describe('WebpayAdapter', () => {
       {},
       { status: 'AUTHORIZED', response_code: 0 },
       { status: 'OTRO', amount: 12000 },
+      // Con código y todo: solo `FAILED` asegura que no se cobró.
+      { status: 'REVERSED', response_code: 0, amount: 12000 },
+      { status: 'AUTHORIZED', response_code: -1, amount: 12000 },
       null,
     ])(
       'una respuesta que no se entiende es un error, no un resultado: %j',

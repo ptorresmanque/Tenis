@@ -3,7 +3,7 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { EstadoTransaccion, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { limiteDeExpiracion } from './expiracion';
-import { PasarelaPago } from './pasarela.port';
+import { PasarelaPago, ResultadoPago } from './pasarela.port';
 
 /** Cada cuánto barre la grilla, como mucho. */
 const ENTRE_BARRIDOS_MS = 30_000;
@@ -26,7 +26,10 @@ export class ExpiracionService implements OnModuleDestroy {
     private readonly pasarela: PasarelaPago,
   ) {}
 
-  /** Que apagar el sitio no corte a medias las consultas en curso. */
+  /**
+   * Que cerrar no corte a medias las consultas en curso: los crones cierran al terminar. La API se
+   * detiene sin pasar por acá, y lo que quede a medias ya está «Por revisar».
+   */
   async onModuleDestroy(): Promise<void> {
     await this.consultas;
   }
@@ -57,22 +60,40 @@ export class ExpiracionService implements OnModuleDestroy {
 
     if (vencidas.length === 0) return 0;
 
-    const { count } = await this.prisma.transaccion.updateMany({
-      // Otra vez el estado: alguna pudo confirmarse entre la lectura y esto.
-      where: {
-        id: { in: vencidas.map(({ id }) => id) },
-        estado: EstadoTransaccion.PENDIENTE,
-      },
-      data: { estado: EstadoTransaccion.EXPIRADA },
-    });
+    const vencer = async (
+      cuales: typeof vencidas,
+      requiereRevision: boolean,
+    ): Promise<number> => {
+      if (cuales.length === 0) return 0;
+
+      const { count } = await this.prisma.transaccion.updateMany({
+        // Otra vez el estado: alguna pudo confirmarse entre la lectura y esto.
+        where: {
+          id: { in: cuales.map(({ id }) => id) },
+          estado: EstadoTransaccion.PENDIENTE,
+        },
+        data: { estado: EstadoTransaccion.EXPIRADA, requiereRevision },
+      });
+
+      return count;
+    };
+
+    // **Las que llegaron a la pasarela vencen marcadas**, y se desmarcan al saber que no hubo
+    // cobro. Al revés, una falla en medio dejaría un cobro del que el club no se entera.
+    const enLaPasarela = vencidas.filter((una) => una.tokenPasarela !== null);
+    const count =
+      (await vencer(enLaPasarela, true)) +
+      (await vencer(
+        vencidas.filter((una) => una.tokenPasarela === null),
+        false,
+      ));
 
     if (count > 0) {
       this.log.log(`Expiraron ${count} transacciones pendientes.`);
       this.consultas = Promise.all([
         this.consultas,
-        ...vencidas.map(({ id, tokenPasarela }) =>
-          // Sin token nunca llegó a la pasarela: no hay nada que preguntar.
-          tokenPasarela ? this.avisarSiSeCobro(id, tokenPasarela) : null,
+        ...enLaPasarela.map(({ id, tokenPasarela }) =>
+          this.avisarSiSeCobro(id, tokenPasarela!),
         ),
       ]);
     }
@@ -82,32 +103,43 @@ export class ExpiracionService implements OnModuleDestroy {
 
   /**
    * Revisa un vencido por detrás del barrido. Nunca falla: no hay quien reciba el error.
-   *
-   * `ponytail: si el sitio se reinicia en estos segundos, ese pago no se consulta. Cubrirlo pide
-   * una columna que diga cuáles faltan.`
    */
   private async avisarSiSeCobro(id: number, token: string): Promise<void> {
     try {
       await this.revisarSiSeCobro(id, token);
     } catch (error) {
       this.log.error(
-        `Transacción ${id}: venció, puede estar cobrada y no se alcanzó a marcar. Revisar a mano.`,
+        `Transacción ${id}: venció y no se alcanzó a anotar si se cobró. Sigue «Por revisar».`,
         error instanceof Error ? error.stack : undefined,
       );
     }
   }
 
   /**
-   * Deja «Por revisar» un pago vencido que la pasarela cobró, o que pudo cobrar. No lo confirma,
-   * porque su hora ya se ofreció a otros: lo resuelve el club en Finanzas › Pagos
+   * Deja «Por revisar» un pago vencido que la pasarela cobró, o que pudo cobrar, y le quita la
+   * marca al que es seguro que no. No lo confirma, porque su hora ya se ofreció a otros: lo resuelve el club en Finanzas › Pagos
    * (`SPEC-pagos.md`, PR6 y PR7).
    *
    * **Si termina sin marcarlo, es seguro que no se cobró.** Si no lo pudo anotar, falla: quien
    * volvió tarde lee «no te cobramos» solo con esa certeza (T445).
+   *
+   * @param conocido Lo que la pasarela ya respondió, si se sabe: entonces no se le pregunta.
    */
-  async revisarSiSeCobro(id: number, token: string): Promise<void> {
-    const datos = await this.loQueHayQueRevisar(id, token);
-    if (!datos) return;
+  async revisarSiSeCobro(
+    id: number,
+    token: string,
+    conocido?: ResultadoPago,
+  ): Promise<void> {
+    const datos = await this.loQueHayQueRevisar(id, token, conocido);
+
+    if (!datos) {
+      await this.prisma.transaccion.updateMany({
+        // Lo que el club ya revisó queda como lo dejó.
+        where: { id, estado: EstadoTransaccion.EXPIRADA, revisadaEn: null },
+        data: { requiereRevision: false },
+      });
+      return;
+    }
 
     const { count } = await this.prisma.transaccion.updateMany({
       // Solo si sigue vencida: la que otra vuelta alcanzó a confirmar está bien.
@@ -126,12 +158,13 @@ export class ExpiracionService implements OnModuleDestroy {
   private async loQueHayQueRevisar(
     id: number,
     token: string,
+    conocido?: ResultadoPago,
   ): Promise<Prisma.TransaccionUpdateManyMutationInput | null> {
     let plazo: NodeJS.Timeout | undefined;
 
     try {
       const pago = await Promise.race([
-        this.pasarela.consultar(token),
+        conocido ?? this.pasarela.consultar(token),
         new Promise<never>((_, rechazar) => {
           plazo = setTimeout(
             () => rechazar(new Error('La pasarela no contestó a tiempo.')),

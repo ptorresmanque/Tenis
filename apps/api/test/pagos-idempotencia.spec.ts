@@ -363,6 +363,52 @@ describe('ConfirmacionService', () => {
       },
     );
 
+    it('**marcado al vencer y sin consultar todavía: se averigua, y si no se cobró se desmarca**', async () => {
+      const { transaccionId, token } = await vencido();
+      const marcar = (data: { revisadaEn?: Date }) =>
+        prisma.transaccion.update({
+          where: { id: transaccionId },
+          data: { requiereRevision: true, ...data },
+        });
+      await marcar({});
+
+      expect(await confirmacion.confirmar(token, efecto)).toMatchObject({
+        estado: 'EXPIRADA',
+        requiereRevision: false,
+      });
+
+      // Lo que el club ya revisó no se toca.
+      await marcar({ revisadaEn: new Date() });
+      expect(await confirmacion.confirmar(token, efecto)).toMatchObject({
+        requiereRevision: true,
+      });
+      expect(pasarela.consultas).toHaveLength(1);
+    });
+
+    it('**si venció mientras se confirmaba, guarda el código que Webpay ya había dado**', async () => {
+      const { transaccionId } = await unPagoPendiente();
+      const token = await tokenDe(transaccionId);
+      pasarela.fallarAlConsultar = true;
+      const espia = jest
+        .spyOn(pasarela, 'confirmar')
+        .mockImplementationOnce(async (suyo) => {
+          espia.mockRestore();
+          const cobrado = await pasarela.confirmar(suyo);
+          await prisma.transaccion.update({
+            where: { id: transaccionId },
+            data: { estado: EstadoTransaccion.EXPIRADA },
+          });
+          return cobrado;
+        });
+
+      expect(await confirmacion.confirmar(token, efecto)).toMatchObject({
+        estado: 'EXPIRADA',
+        requiereRevision: true,
+        codigoAutorizacion: token.slice(0, 6).toUpperCase(),
+      });
+      expect(efectos).toHaveLength(0);
+    });
+
     it('el que ya está por revisar no se vuelve a consultar', async () => {
       const { token } = await vencido(cobrar);
       await confirmacion.confirmar(token, efecto);

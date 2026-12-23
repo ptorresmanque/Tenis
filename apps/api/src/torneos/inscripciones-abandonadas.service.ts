@@ -162,6 +162,19 @@ export class InscripcionesAbandonadas {
 
     if (transaccion?.concepto !== ConceptoPago.INSCRIPCION_TORNEO) return;
 
+    // La vuelta de un pago viejo no le quita el cupo a quien está pagando de nuevo.
+    const otroPago = await this.prisma.transaccion.count({
+      where: {
+        id: { not: transaccionId },
+        concepto: ConceptoPago.INSCRIPCION_TORNEO,
+        conceptoId: transaccion.conceptoId,
+        estado: {
+          in: [EstadoTransaccion.PENDIENTE, EstadoTransaccion.AUTORIZADA],
+        },
+      },
+    });
+    if (otroPago > 0) return;
+
     await this.soltar(transaccion.conceptoId);
   }
 
