@@ -3,7 +3,11 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
-import { EstadoReserva, Superficie } from '../src/generated/prisma/client';
+import {
+  EstadoReserva,
+  EstadoTransaccion,
+  Superficie,
+} from '../src/generated/prisma/client';
 import { CorreoSaliente, EnviadorCorreo } from '../src/identidad/correo';
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
@@ -489,6 +493,45 @@ describe('Reserva de no-socio con pago', () => {
     suscripcion.unsubscribe();
 
     expect(avisos).toContain(LUNES);
+  });
+
+  it('**si la reserva ya no esperaba el pago, lo cobrado queda para revisión** (T442)', async () => {
+    // El club la canceló mientras la persona pagaba: entró plata y no hay hora a cambio.
+    const inicio = await reservarYPagar();
+    const { reservaId } = inicio.body as { reservaId: number };
+    const token = await tokenDe(reservaId);
+    await prisma.reserva.update({
+      where: { id: reservaId },
+      data: { estado: EstadoReserva.CANCELADA },
+    });
+
+    await volverDeWebpay(token);
+
+    expect(
+      await prisma.transaccion.findUniqueOrThrow({
+        where: { tokenPasarela: token },
+      }),
+    ).toMatchObject({
+      estado: EstadoTransaccion.AUTORIZADA,
+      requiereRevision: true,
+    });
+    expect(
+      await prisma.reserva.findUniqueOrThrow({ where: { id: reservaId } }),
+    ).toMatchObject({ estado: EstadoReserva.CANCELADA });
+    expect(enviados).toHaveLength(0);
+  });
+
+  it('un pago normal no queda para revisión', async () => {
+    const inicio = await reservarYPagar();
+    const token = await tokenDe(inicio.body.reservaId);
+
+    await volverDeWebpay(token);
+
+    expect(
+      await prisma.transaccion.findUniqueOrThrow({
+        where: { tokenPasarela: token },
+      }),
+    ).toMatchObject({ requiereRevision: false });
   });
 
   it('volver dos veces del pago no crea dos reservas ni cobra dos veces', async () => {

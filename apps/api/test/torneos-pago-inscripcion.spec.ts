@@ -15,6 +15,7 @@ import {
 } from '../src/generated/prisma/client';
 import { FALLOS_TOLERADOS, IntentosFallidos } from '../src/identidad/intentos';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { PagoDeInscripcion } from '../src/torneos/pago-de-inscripcion.service';
 import { CASILLA_MARCADA } from './casilla';
 
 /**
@@ -1312,6 +1313,52 @@ describe('El pago de la inscripción a un torneo', () => {
       .expect(302);
 
     expect(anulado.headers.location).toContain('pago=anulado');
+  });
+
+  it('**si el club ya la había aprobado, el pago en línea queda para revisión, y el resultado lo dice** (T442)', async () => {
+    const { id, token } = (await inscribirse().expect(201)).body as {
+      id: number;
+      token: string;
+    };
+    await request(app.getHttpServer())
+      .post(`/api/torneos/inscripciones/${token}/pago`)
+      .expect(201);
+    const { tokenPasarela } = await prisma.transaccion.findFirstOrThrow({
+      where: { concepto: 'INSCRIPCION_TORNEO', conceptoId: id },
+      orderBy: { id: 'desc' },
+    });
+    await prisma.inscripcionTorneo.update({
+      where: { id },
+      data: { estadoPago: EstadoPagoInscripcion.PAGADA },
+    });
+
+    expect(
+      await app.get(PagoDeInscripcion).confirmar(tokenPasarela!),
+    ).toMatchObject({ estado: 'AUTORIZADA', requiereRevision: true });
+  });
+
+  it('**volver con un pago viejo no suelta el cupo si hay otro en curso** (T446)', async () => {
+    const { id, token } = (await inscribirse().expect(201)).body as {
+      id: number;
+      token: string;
+    };
+    const pagar = () =>
+      request(app.getHttpServer())
+        .post(`/api/torneos/inscripciones/${token}/pago`)
+        .expect(201);
+    await pagar();
+    const viejo = await prisma.transaccion.findFirstOrThrow({
+      where: { concepto: 'INSCRIPCION_TORNEO', conceptoId: id },
+    });
+    await prisma.transaccion.update({
+      where: { id: viejo.id },
+      data: { estado: 'EXPIRADA' },
+    });
+    await pagar();
+
+    await app.get(PagoDeInscripcion).confirmar(viejo.tokenPasarela!);
+
+    expect(await prisma.inscripcionTorneo.count({ where: { id } })).toBe(1);
   });
 
   it('iniciar el pago exige la llave, no el número', async () => {

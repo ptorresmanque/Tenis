@@ -32,6 +32,15 @@ export interface ResultadoPago {
 }
 
 /**
+ * Un pago que la pasarela nunca confirmó, y que ya no va a cobrar.
+ *
+ * `SIN_PAGAR`: la persona no llegó a pagar. `SIN_CONFIRMAR`: pagó, el sitio no lo confirmó a
+ * tiempo y la pasarela lo abortó. Se distinguen porque en el segundo el banco puede mostrarle
+ * el monto retenido por un tiempo, así que no se le puede decir «no te cobramos» (T439).
+ */
+export type PagoSinCerrar = 'SIN_PAGAR' | 'SIN_CONFIRMAR';
+
+/**
  * Cobrar un monto y saber con certeza si se cobró. Nada más.
  *
  * La pasarela no sabe qué se está pagando: recibe una referencia opaca y un monto.
@@ -50,5 +59,12 @@ export abstract class PasarelaPago {
 
   abstract iniciar(orden: OrdenPago): Promise<InicioPago>;
   abstract confirmar(tokenPasarela: string): Promise<ResultadoPago>;
+  /**
+   * Cómo quedó un pago, sin cobrarlo ni confirmarlo (T440). Si ya se confirmó, responde lo
+   * mismo que respondió `confirmar`. Si no se puede saber, falla.
+   */
+  abstract consultar(
+    tokenPasarela: string,
+  ): Promise<ResultadoPago | PagoSinCerrar>;
   abstract anular(tokenPasarela: string, montoClp: number): Promise<void>;
 }

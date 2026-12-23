@@ -73,6 +73,14 @@ export const routes: Routes = [
           import('./reservas/confirmacion').then((m) => m.ConfirmacionReserva),
       },
       {
+        // A dónde llega quien pagó si su pago no se alcanzó a registrar (T443). El token va en el
+        // fragmento, que no viaja al servidor.
+        path: 'pagos/estado',
+        title: 'Tu pago — FEDAL Tennis Center',
+        data: { indexar: false },
+        loadComponent: () => import('./pagos/estado-del-pago').then((m) => m.EstadoDelPago),
+      },
+      {
         path: 'mi-cuenta',
         title: 'Mi cuenta — FEDAL Tennis Center',
         // T353 (A4): en el padre, vale para las tres pestañas.

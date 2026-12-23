@@ -4,6 +4,7 @@ import { api, web } from '../comun/urls';
 import { QuizasYo, SesionOpcional } from '../identidad/guards';
 import { pedirConsentimiento } from '../identidad/politica';
 import type { UsuarioActual } from '../identidad/usuario-actual';
+import { volverDeWebpay } from '../pagos/retorno';
 import { PrismaService } from '../prisma/prisma.service';
 import { reservaOSaturado } from '../prisma/saturacion';
 import { reservaDeNoSocioDeCuerpo } from './no-socio.dto';
@@ -76,7 +77,11 @@ export class NoSocioController {
       };
     }
 
-    return { url: destino(await this.reservas.confirmarDesdeRetorno(tokenWs)) };
+    return volverDeWebpay(tokenWs, async () => {
+      const vuelta = await this.reservas.confirmarDesdeRetorno(tokenWs);
+
+      return { final: vuelta.final, url: destino(vuelta) };
+    });
   }
 }
 

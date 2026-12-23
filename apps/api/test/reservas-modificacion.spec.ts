@@ -1623,6 +1623,64 @@ describe('Modificación y cancelación de reservas', () => {
           expect(pasarela.confirmaciones).not.toContain(pago.tokenPasarela);
         });
 
+        it('**si el destino cambia justo mientras se cobra, queda en revisión y no dice "cambiada"** (T442)', async () => {
+          const { reserva, pago } = await alargarYPagar();
+          const confirmar = pasarela.confirmar.bind(
+            pasarela,
+          ) as PasarelaFake['confirmar'];
+          const espia = jest
+            .spyOn(pasarela, 'confirmar')
+            .mockImplementation(async (token) => {
+              const cobrado = await confirmar(token);
+              await otroDestinoSinPagar(reserva.id, reserva.canchaId);
+              return cobrado;
+            });
+
+          const vuelta = await retornoDeDiferencia.confirmar(
+            pago.tokenPasarela,
+          );
+          espia.mockRestore();
+
+          expect(vuelta).toMatchObject({
+            estado: 'SIN_CAMBIO',
+            motivo: 'en_revision',
+          });
+          expect(await laReserva(reserva.id)).toMatchObject({
+            inicio: reserva.inicio,
+            fin: reserva.fin,
+          });
+          expect(
+            await prisma.transaccion.findUniqueOrThrow({
+              where: { id: pago.transaccionId },
+            }),
+          ).toMatchObject({
+            estado: EstadoTransaccion.AUTORIZADA,
+            requiereRevision: true,
+          });
+        });
+
+        it('**si otra vuelta lo aplicó entre las dos lecturas, dice que se cambió** (T445)', async () => {
+          const { reserva, pago } = await alargarYPagar();
+          const pendiente = await prisma.transaccion.findUniqueOrThrow({
+            where: { id: pago.transaccionId },
+          });
+          await retornoDeDiferencia.confirmar(pago.tokenPasarela);
+          // Lo que alcanzó a leer esta vuelta: el pago todavía sin resolver.
+          const espia = jest
+            .spyOn(prisma.transaccion, 'findUnique')
+            .mockResolvedValueOnce(pendiente);
+
+          const vuelta = await retornoDeDiferencia.confirmar(
+            pago.tokenPasarela,
+          );
+          espia.mockRestore();
+
+          expect(vuelta).toMatchObject({
+            estado: 'CAMBIADA',
+            token: reserva.token,
+          });
+        });
+
         it('el token de la compra por esta ruta no dice "cambio hecho"', async () => {
           // La compra ya está autorizada: con su token armado a mano en la ruta de la
           // diferencia, decir que el cambio se hizo sería mentir.

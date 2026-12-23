@@ -9,6 +9,7 @@ import {
 import {
   InicioPago,
   OrdenPago,
+  PagoSinCerrar,
   PasarelaPago,
   ResultadoPago,
 } from '../pasarela.port';
@@ -17,7 +18,7 @@ import {
 const LARGO_MAXIMO_ORDEN = 26;
 
 /**
- * Lo que el adaptador usa del SDK: tres métodos de `WebpayPlus.Transaction`.
+ * Lo que el adaptador usa del SDK: cuatro métodos de `WebpayPlus.Transaction`.
  *
  * Se declara acá para poder doblarlo en los tests sin construir una transacción real.
  * El `Transaction` del SDK encaja por forma, así que no hay que envolverlo.
@@ -31,6 +32,7 @@ export interface TransaccionWebpay {
   ): Promise<unknown>;
   commit(token: string): Promise<unknown>;
   refund(token: string, amount: number): Promise<unknown>;
+  status(token: string): Promise<unknown>;
 }
 
 /**
@@ -85,10 +87,41 @@ export class WebpayAdapter extends PasarelaPago {
   }
 
   async confirmar(tokenPasarela: string): Promise<ResultadoPago> {
-    const respuesta = (await this.webpay.commit(
-      tokenPasarela,
-    )) as RespuestaCommit;
+    return this.traducir(
+      (await this.webpay.commit(tokenPasarela)) as RespuestaCommit,
+    );
+  }
 
+  /**
+   * `Transaction.status`: lee cómo quedó, no cobra ni confirma. Después de un `commit` responde
+   * lo mismo que él. Antes, o si Webpay abortó el pago, dice `INITIALIZED`, y trae `vci` (el
+   * resultado de la autenticación) solo si la persona alcanzó a pagar. Visto en integración
+   * (T439): la documentación no lo explica.
+   */
+  async consultar(
+    tokenPasarela: string,
+  ): Promise<ResultadoPago | PagoSinCerrar> {
+    const respuesta = (await this.webpay.status(
+      tokenPasarela,
+    )) as RespuestaCommit | null;
+
+    if (respuesta?.status === 'INITIALIZED') {
+      return respuesta.vci ? 'SIN_CONFIRMAR' : 'SIN_PAGAR';
+    }
+
+    // Solo estos dos son un resultado final. Dar otro por rechazado le diría a alguien que no se
+    // le cobró sin saberlo.
+    const cobrado =
+      respuesta?.status === 'AUTHORIZED' && respuesta.response_code === 0;
+
+    if (!respuesta || !(cobrado || respuesta.status === 'FAILED')) {
+      throw new Error('Webpay no dijo cómo quedó la transacción.');
+    }
+
+    return this.traducir(respuesta);
+  }
+
+  private traducir(respuesta: RespuestaCommit): ResultadoPago {
     if (typeof respuesta.amount !== 'number') {
       // El monto de Transbank es el insumo de la comparación de T18. Si llega vacío,
       // esa comparación sería contra nada y el efecto de negocio se confirmaría a
@@ -142,7 +175,9 @@ export class WebpayAdapter extends PasarelaPago {
   }
 }
 
+/** Lo que responden `commit` y `status`. */
 interface RespuestaCommit {
+  vci?: string | null;
   status?: string;
   response_code?: number;
   /** VD, VN, VC, SI, S2, NC o VP (T395). */

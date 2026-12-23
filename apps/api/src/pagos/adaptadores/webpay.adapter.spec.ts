@@ -34,6 +34,7 @@ describe('WebpayAdapter', () => {
       create: jest.fn(),
       commit: jest.fn(),
       refund: jest.fn(),
+      status: jest.fn(),
     };
     adaptador = new WebpayAdapter(webpay);
   });
@@ -213,6 +214,64 @@ describe('WebpayAdapter', () => {
 
       expect((await adaptador.confirmar('tok-01')).ultimosDigitos).toBe('6623');
     });
+  });
+
+  describe('consultar', () => {
+    // Las respuestas de `status` son las del ambiente de integración, anotadas en la T439
+    // (`SPEC-pagos.md` § Qué responde Webpay).
+    const iniciada = { status: 'INITIALIZED', amount: 12000 };
+
+    it('un pago confirmado responde lo mismo que su commit, sin otro commit', async () => {
+      webpay.commit.mockResolvedValue(autorizada);
+      webpay.status.mockResolvedValue({ ...autorizada, vci: 'TSY' });
+      const delCommit = await adaptador.confirmar('tok-01');
+      webpay.commit.mockClear();
+
+      expect(await adaptador.consultar('tok-01')).toEqual(delCommit);
+      expect(webpay.status).toHaveBeenCalledWith('tok-01');
+      expect(webpay.commit).not.toHaveBeenCalled();
+    });
+
+    it('uno rechazado vuelve rechazado, con su motivo', async () => {
+      webpay.status.mockResolvedValue({
+        ...autorizada,
+        vci: 'TSY',
+        status: 'FAILED',
+        response_code: -1,
+        authorization_code: '000000',
+      });
+
+      expect(await adaptador.consultar('tok-01')).toMatchObject({
+        estado: 'RECHAZADA',
+        codigoAutorizacion: null,
+        motivoRechazo: 'La tarjeta fue rechazada por el emisor.',
+      });
+    });
+
+    it('**distingue el que se pagó y nadie confirmó del abandonado**', async () => {
+      webpay.status.mockResolvedValue({ ...iniciada, vci: 'TSY' });
+      expect(await adaptador.consultar('tok-01')).toBe('SIN_CONFIRMAR');
+
+      webpay.status.mockResolvedValue(iniciada);
+      expect(await adaptador.consultar('tok-01')).toBe('SIN_PAGAR');
+    });
+
+    it.each([
+      {},
+      { status: 'AUTHORIZED', response_code: 0 },
+      { status: 'OTRO', amount: 12000 },
+      // Con código y todo: solo `FAILED` asegura que no se cobró.
+      { status: 'REVERSED', response_code: 0, amount: 12000 },
+      { status: 'AUTHORIZED', response_code: -1, amount: 12000 },
+      null,
+    ])(
+      'una respuesta que no se entiende es un error, no un resultado: %j',
+      async (respuesta) => {
+        webpay.status.mockResolvedValue(respuesta);
+
+        await expect(adaptador.consultar('tok-01')).rejects.toThrow();
+      },
+    );
   });
 
   describe('anular', () => {

@@ -12,6 +12,7 @@ import { ConceptoPago, EstadoReserva } from '../generated/prisma/client';
 import { ConfirmacionService } from '../pagos/confirmacion.service';
 import type { AceptacionNueva } from '../identidad/politica';
 import { PagosService } from '../pagos/pagos.service';
+import { FinalDelPago, finalDelPago } from '../pagos/retorno';
 import { esSaturacion } from '../prisma/errores';
 import { PrismaService } from '../prisma/prisma.service';
 import { Saturado } from '../prisma/saturacion';
@@ -51,6 +52,8 @@ export interface RetornoDePago {
   /** La llave de la página pública, para que la confirmación pueda mostrar el QR. */
   token: string | null;
   motivo: string | null;
+  /** En revisión o vencido: manda sobre `estado`, que no alcanza a contarlo (T445). */
+  final?: FinalDelPago | null;
 }
 
 @Injectable()
@@ -177,6 +180,8 @@ export class ReservaNoSocioService {
           })
           .then(({ count }) => {
             confirmoAhora = count === 1;
+
+            return confirmoAhora;
           }),
     );
 
@@ -194,6 +199,7 @@ export class ReservaNoSocioService {
         folio: reserva?.folio ?? null,
         token: reserva?.token ?? null,
         motivo: null,
+        final: finalDelPago(resultado),
       };
     }
 
@@ -206,6 +212,7 @@ export class ReservaNoSocioService {
       folio: reserva?.folio ?? null,
       token: null,
       motivo: resultado.motivoRechazo,
+      final: finalDelPago(resultado),
     };
   }
 

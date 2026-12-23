@@ -7,6 +7,7 @@ import {
 } from '../generated/prisma/client';
 import { AnulacionService } from '../pagos/anulacion.service';
 import { ConfirmacionService } from '../pagos/confirmacion.service';
+import { FinalDelPago, finalDelPago } from '../pagos/retorno';
 import { esViolacionDeUnicidad } from '../prisma/errores';
 import { PrismaService } from '../prisma/prisma.service';
 import { AvisosDeReserva } from './correos';
@@ -21,6 +22,8 @@ export interface VueltaDeDiferencia {
   motivo: string | null;
   /** Lo devuelto cuando la hora se tomó mientras se pagaba (T90); cero si falló. */
   devueltoClp?: number;
+  /** En revisión o vencido: lo cuenta `/pagos/estado` y no la página de la reserva (T445). */
+  final?: FinalDelPago | null;
 }
 
 const SIN_CAMBIO_PENDIENTE = {
@@ -87,7 +90,7 @@ export class RetornoDeDiferencia {
 
     // Ya resuelta: es una recarga de la página de vuelta, y se responde con lo que pasó.
     if (transaccion.estado !== EstadoTransaccion.PENDIENTE) {
-      return this.yaResuelta(transaccion, antes);
+      return this.yaResuelta(transaccion, antes, tokenPasarela);
     }
 
     // **Solo se confirma el pago del cambio en curso.** Otro —una diferencia que un pedido
@@ -95,6 +98,14 @@ export class RetornoDeDiferencia {
     // confirma: sin commit en Webpay no hay cobro, y el barrido lo expira. Confirmarlo
     // sería cobrar sin mover nada.
     if (antes.cambioTransaccionId !== transaccion.id) {
+      // Otra vuelta pudo aplicarlo entre las dos lecturas de arriba: ahí el cambio sí se hizo.
+      const ahora = await this.prisma.transaccion.findUniqueOrThrow({
+        where: { id: transaccion.id },
+      });
+      if (ahora.estado !== EstadoTransaccion.PENDIENTE) {
+        return this.yaResuelta(ahora, antes, tokenPasarela);
+      }
+
       this.log.warn(
         `El pago ${transaccion.id} volvió por la ruta de la diferencia sin ser el ` +
           'cambio en curso de su reserva. No se confirma.',
@@ -113,8 +124,9 @@ export class RetornoDeDiferencia {
     const resultado = await this.confirmacion.confirmar(
       tokenPasarela,
       async (tx, pago) => {
-        await aplicarElCambio(tx, pago.conceptoId, pago.id);
-        loApliqueYo = true;
+        loApliqueYo = await aplicarElCambio(tx, pago.conceptoId, pago.id);
+
+        return loApliqueYo;
       },
     );
 
@@ -147,13 +159,13 @@ export class RetornoDeDiferencia {
 
     await this.olvidarElCambio(transaccion.conceptoId, transaccion.id);
 
-    return {
-      estado: 'SIN_CAMBIO',
-      token: antes.token,
-      motivo: resultado.requiereRevision
-        ? 'en_revision'
-        : (resultado.motivoRechazo ?? 'rechazado'),
-    };
+    return (
+      sinCambioPorSuFinal(antes.token, resultado) ?? {
+        estado: 'SIN_CAMBIO',
+        token: antes.token,
+        motivo: resultado.motivoRechazo ?? 'rechazado',
+      }
+    );
   }
 
   /**
@@ -234,6 +246,7 @@ export class RetornoDeDiferencia {
       montoClp: number;
     },
     reserva: { token: string; cambioTransaccionId: number | null },
+    tokenPasarela: string,
   ): Promise<VueltaDeDiferencia> {
     const { token } = reserva;
     const compra = await this.prisma.transaccion.findFirst({
@@ -246,9 +259,14 @@ export class RetornoDeDiferencia {
       return { estado: 'SIN_CAMBIO', token, motivo: 'no_corresponde' };
     }
 
-    if (transaccion.requiereRevision) {
-      return { estado: 'SIN_CAMBIO', token, motivo: 'en_revision' };
-    }
+    // Un vencido pasa por `pagos`, que averigua si se cobró. No confirma ni aplica nada.
+    const final = sinCambioPorSuFinal(
+      token,
+      transaccion.estado === EstadoTransaccion.EXPIRADA
+        ? await this.confirmacion.confirmar(tokenPasarela)
+        : transaccion,
+    );
+    if (final) return final;
 
     switch (transaccion.estado) {
       case EstadoTransaccion.AUTORIZADA:
@@ -299,6 +317,23 @@ export class RetornoDeDiferencia {
   }
 }
 
+/** La vuelta de un pago en revisión o vencido, o `null` si terminó de otra forma (T445). */
+function sinCambioPorSuFinal(
+  token: string,
+  pago: { estado: EstadoTransaccion; requiereRevision: boolean },
+): VueltaDeDiferencia | null {
+  const final = finalDelPago(pago);
+
+  return (
+    final && {
+      estado: 'SIN_CAMBIO',
+      token,
+      motivo: final === 'EN_REVISION' ? 'en_revision' : 'expirada',
+      final,
+    }
+  );
+}
+
 /**
  * El efecto de negocio del pago: mueve la reserva al destino y limpia `cambio*`.
  *
@@ -306,12 +341,16 @@ export class RetornoDeDiferencia {
  * persona la tomó, el club la bloqueó o la reserva ya no está activa, la reserva se queda
  * donde estaba con `cambio*` escrito, y quien llamó devuelve la diferencia. Lanzar
  * revertiría la autorización del pago que la pasarela ya cobró.
+ *
+ * Responde `false` solo si el cambio que se pagó ya no es el pendiente: ahí no hay destino ni
+ * devolución que decidir, y queda para revisión (T442). Si es el pendiente y no se pudo mover,
+ * responde `true`: esa diferencia se devuelve sola.
  */
 async function aplicarElCambio(
   tx: Prisma.TransactionClient,
   reservaId: number,
   transaccionId: number,
-): Promise<void> {
+): Promise<boolean> {
   const reserva = await tx.reserva.findUniqueOrThrow({
     where: { id: reservaId },
   });
@@ -324,7 +363,7 @@ async function aplicarElCambio(
     reserva.cambioInicio === null ||
     reserva.cambioFin === null
   ) {
-    return;
+    return false;
   }
 
   // Lo que el índice no ve: la reserva cancelada mientras se pagaba, y la cancha que el
@@ -337,7 +376,7 @@ async function aplicarElCambio(
     },
   });
 
-  if (reserva.estado !== EstadoReserva.CONFIRMADA || bloqueada > 0) return;
+  if (reserva.estado !== EstadoReserva.CONFIRMADA || bloqueada > 0) return true;
 
   // Y el tope de canchas con luz lleno mientras se pagaba (T204): el mismo caso que la
   // hora tomada por otro. La propia reserva no se cuenta contra su destino.
@@ -352,7 +391,7 @@ async function aplicarElCambio(
       { ignorarReservaId: reservaId },
     );
   } catch (error) {
-    if (error instanceof TopeDeLuz) return;
+    if (error instanceof TopeDeLuz) return true;
     throw error;
   }
 
@@ -373,4 +412,6 @@ async function aplicarElCambio(
     // transacción; está probado en `reservas-concurrencia`—.
     if (!esViolacionDeUnicidad(error)) throw error;
   }
+
+  return true;
 }

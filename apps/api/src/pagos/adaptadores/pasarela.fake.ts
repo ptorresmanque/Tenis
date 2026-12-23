@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import {
   InicioPago,
   OrdenPago,
+  PagoSinCerrar,
   PasarelaPago,
   ResultadoPago,
 } from '../pasarela.port';
@@ -27,6 +28,8 @@ export class PasarelaFake extends PasarelaPago {
   readonly ordenes: OrdenPago[] = [];
   /** Un elemento por llamada a `confirmar()`, incluidas las repetidas. */
   readonly confirmaciones: string[] = [];
+  /** Un elemento por llamada a `consultar()`. */
+  readonly consultas: string[] = [];
   readonly anulaciones: { tokenPasarela: string; montoClp: number }[] = [];
 
   /** Qué responde `confirmar()`. */
@@ -43,6 +46,10 @@ export class PasarelaFake extends PasarelaPago {
    * lo que pasa cuando dos callbacks llegan a la vez y los dos alcanzan a preguntar.
    */
   fallarEnConfirmacionRepetida = false;
+  /** Simula la pasarela caída cuando se le consulta cómo quedó un pago. */
+  fallarAlConsultar = false;
+  /** Qué responde `consultar()` si nadie confirmó: que la persona alcanzó a pagar, o no. */
+  pagadoSinConfirmar = false;
   /** Simula una devolución que la pasarela no acepta. */
   fallarAlAnular = false;
   /**
@@ -55,6 +62,8 @@ export class PasarelaFake extends PasarelaPago {
 
   private readonly porToken = new Map<string, OrdenPago>();
   private readonly autorizados = new Set<string>();
+  /** Lo que respondió la última confirmación de cada token: es lo que dice `consultar()`. */
+  private readonly resultados = new Map<string, ResultadoPago>();
 
   iniciar(orden: OrdenPago): Promise<InicioPago> {
     if (this.fallarAlIniciar) {
@@ -94,8 +103,30 @@ export class PasarelaFake extends PasarelaPago {
     // hubiera implementado la idempotencia.
     this.confirmaciones.push(tokenPasarela);
 
+    const resultado = this.resultadoDe(tokenPasarela, orden);
+    this.resultados.set(tokenPasarela, resultado);
+
+    if (resultado.estado === 'AUTORIZADA') this.autorizados.add(tokenPasarela);
+
+    return Promise.resolve(resultado);
+  }
+
+  consultar(tokenPasarela: string): Promise<ResultadoPago | PagoSinCerrar> {
+    this.consultas.push(tokenPasarela);
+
+    if (this.fallarAlConsultar || !this.porToken.has(tokenPasarela)) {
+      return Promise.reject(new Error('La pasarela no respondió la consulta.'));
+    }
+
+    return Promise.resolve(
+      this.resultados.get(tokenPasarela) ??
+        (this.pagadoSinConfirmar ? 'SIN_CONFIRMAR' : 'SIN_PAGAR'),
+    );
+  }
+
+  private resultadoDe(tokenPasarela: string, orden: OrdenPago): ResultadoPago {
     if (this.respuesta === 'RECHAZADA') {
-      return Promise.resolve({
+      return {
         estado: 'RECHAZADA',
         codigoAutorizacion: null,
         montoClp: this.montoReportado ?? orden.montoClp,
@@ -105,12 +136,10 @@ export class PasarelaFake extends PasarelaPago {
         tipoPago: 'VD',
         numeroCuotas: 0,
         codigoRespuesta: -1,
-      });
+      };
     }
 
-    this.autorizados.add(tokenPasarela);
-
-    return Promise.resolve({
+    return {
       estado: 'AUTORIZADA',
       codigoAutorizacion: tokenPasarela.slice(0, 6).toUpperCase(),
       montoClp: this.montoReportado ?? orden.montoClp,
@@ -120,7 +149,7 @@ export class PasarelaFake extends PasarelaPago {
       tipoPago: 'VD',
       numeroCuotas: 0,
       codigoRespuesta: 0,
-    });
+    };
   }
 
   anular(tokenPasarela: string, montoClp: number): Promise<void> {
@@ -147,14 +176,18 @@ export class PasarelaFake extends PasarelaPago {
   reiniciar(): void {
     this.ordenes.length = 0;
     this.confirmaciones.length = 0;
+    this.consultas.length = 0;
     this.anulaciones.length = 0;
     this.respuesta = 'AUTORIZADA';
     this.montoReportado = null;
     this.fallarAlIniciar = false;
     this.fallarEnConfirmacionRepetida = false;
+    this.fallarAlConsultar = false;
+    this.pagadoSinConfirmar = false;
     this.fallarAlAnular = false;
     this.fallarEnLaAnulacionNumero = null;
     this.porToken.clear();
     this.autorizados.clear();
+    this.resultados.clear();
   }
 }

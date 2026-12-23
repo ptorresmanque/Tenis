@@ -366,7 +366,9 @@ describe('Saturación de la base', () => {
       const vuelta = await volverDeWebpay(body.tokenPasarela!);
 
       expect(registrar).toHaveBeenCalledTimes(3);
-      expect(vuelta.status).toBe(500);
+      // A la página que dice que no pague de nuevo, y no a un JSON (T444).
+      expect(vuelta.status).toBe(302);
+      expect(vuelta.headers.location).toContain('/pagos/estado#');
       expect(await estadoDelPago(body.tokenPasarela!)).toEqual({
         pago: EstadoTransaccion.PENDIENTE,
         reserva: EstadoReserva.PENDIENTE_PAGO,
