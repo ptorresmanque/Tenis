@@ -11,7 +11,7 @@ import {
 import { api, web } from '../comun/urls';
 import { Autenticado, Yo } from '../identidad/guards';
 import type { UsuarioActual } from '../identidad/usuario-actual';
-import { volverDeWebpay } from '../pagos/retorno';
+import { finalDelPago, volverDeWebpay } from '../pagos/retorno';
 import { PagoEnLineaDeCuota } from './pago-en-linea.service';
 
 /**
@@ -62,9 +62,12 @@ export class MisCuotasController {
     }
 
     return volverDeWebpay(tokenWs, async () => {
-      const { estado } = await this.pagos.confirmar(tokenWs);
+      const pago = await this.pagos.confirmar(tokenWs);
 
-      return `${web()}/mi-cuenta/cuota?pago=${estado === 'AUTORIZADA' ? 'listo' : 'rechazado'}`;
+      return {
+        final: finalDelPago(pago),
+        url: `${web()}/mi-cuenta/cuota?pago=${pago.estado === 'AUTORIZADA' ? 'listo' : 'rechazado'}`,
+      };
     });
   }
 }

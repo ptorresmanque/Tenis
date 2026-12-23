@@ -23,7 +23,7 @@ import { api, web } from '../comun/urls';
 import { QuizasYo, SesionOpcional, SoloSocio, Yo } from '../identidad/guards';
 import { IntentosFallidos, VENTANA_MS } from '../identidad/intentos';
 import type { UsuarioActual } from '../identidad/usuario-actual';
-import { volverDeWebpay } from '../pagos/retorno';
+import { finalDelPago, volverDeWebpay } from '../pagos/retorno';
 import { ComprobantesDeInscripcion } from './comprobantes.service';
 import { FotosDelTorneo } from './fotos.service';
 import {
@@ -302,12 +302,15 @@ export class TorneosPublicosController {
     }
 
     return volverDeWebpay(tokenWs, async () => {
-      const { estado, transaccionId } =
-        await this.pagoDeInscripcion.confirmar(tokenWs);
+      const pago = await this.pagoDeInscripcion.confirmar(tokenWs);
 
-      return estado === 'AUTORIZADA'
-        ? `${web()}/torneos?pago=listo`
-        : this.vuelta('rechazado', { id: transaccionId });
+      return {
+        final: finalDelPago(pago),
+        url:
+          pago.estado === 'AUTORIZADA'
+            ? `${web()}/torneos?pago=listo`
+            : await this.vuelta('rechazado', { id: pago.transaccionId }),
+      };
     });
   }
 

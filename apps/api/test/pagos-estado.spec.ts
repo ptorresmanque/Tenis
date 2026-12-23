@@ -4,7 +4,10 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 
 import { AppModule } from '../src/app.module';
-import { ConceptoPago } from '../src/generated/prisma/client';
+import {
+  ConceptoPago,
+  EstadoTransaccion,
+} from '../src/generated/prisma/client';
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { PagosService } from '../src/pagos/pagos.service';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
@@ -78,6 +81,7 @@ describe('GET /pagos/estado', () => {
       // `toEqual` a propósito: un campo de más sería un dato de otra persona a la vista de
       // cualquiera con el enlace (PR9).
       expect(respuesta.body).toEqual({
+        estado: 'POR_REGISTRAR',
         pagado,
         montoClp: 12000,
         codigo: referencia,
@@ -101,6 +105,30 @@ describe('GET /pagos/estado', () => {
       { pagado: 'RESERVA' },
     );
   });
+
+  it.each([
+    [EstadoTransaccion.PENDIENTE, false, 'POR_REGISTRAR'],
+    [EstadoTransaccion.AUTORIZADA, false, 'POR_REGISTRAR'],
+    [EstadoTransaccion.AUTORIZADA, true, 'EN_REVISION'],
+    [EstadoTransaccion.EXPIRADA, true, 'EN_REVISION'],
+    // Vencido y sin marca no alcanza para decir «no te cobramos»: puede que falte consultarlo.
+    [EstadoTransaccion.EXPIRADA, false, 'VENCIDO'],
+    // Un rechazo sigue siendo un rechazo, con su pantalla de siempre.
+    [EstadoTransaccion.RECHAZADA, true, 'POR_REGISTRAR'],
+  ])(
+    '**%s, por revisar %s: %s** (T445)',
+    async (guardado, requiereRevision, esperado) => {
+      const { transaccionId, tokenPasarela } = await unPago(ConceptoPago.CUOTA);
+      await prisma.transaccion.update({
+        where: { id: transaccionId },
+        data: { estado: guardado, requiereRevision },
+      });
+
+      const respuesta = await estado(tokenPasarela).expect(200);
+
+      expect(respuesta.body).toMatchObject({ estado: esperado });
+    },
+  );
 
   it('**solo lee la base: no le pregunta nada a Webpay ni cambia el pago**', async () => {
     const { transaccionId, tokenPasarela } = await unPago(ConceptoPago.CUOTA);

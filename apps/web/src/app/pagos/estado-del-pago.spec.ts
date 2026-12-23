@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Club } from '../club/club.service';
@@ -12,6 +12,7 @@ import { EstadoDelPago } from './estado-del-pago';
 /** T443 (SPEC-pagos.md, PR4, PR5 y PR9). */
 describe('EstadoDelPago', () => {
   const PAGO = {
+    estado: 'POR_REGISTRAR',
     pagado: 'CUOTA',
     montoClp: 25000,
     codigo: 'abc123',
@@ -23,13 +24,18 @@ describe('EstadoDelPago', () => {
   let http: HttpTestingController;
   const correo = signal('club@ejemplo.cl');
 
-  const abrir = (token: string | null = 'tok/1') => {
+  const abrir = (token: string | null = 'tok/1', cobro: string | null = null) => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: ActivatedRoute, useValue: { snapshot: { fragment: token } } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { fragment: token, queryParamMap: convertToParamMap({ cobro }) },
+          },
+        },
         { provide: Club, useValue: { datos: () => ({ email: correo() }) } },
       ],
     });
@@ -270,6 +276,62 @@ describe('EstadoDelPago', () => {
 
       expect(boton('Copiar el código')).toBeDefined();
       expect(boton('Escribir al club')).toBeUndefined();
+    });
+  });
+
+  /** T445 (C8): lo que ya no se va a registrar solo no espera el minuto ni vuelve al retorno. */
+  describe('cuando el pago ya terminó', () => {
+    const quieta = async () => {
+      await pasar(70_000);
+      expect(consultas()).toHaveLength(0);
+      expect(location.hash).toBe('');
+    };
+
+    it('**en revisión: lo dice al tiro, con el código, y no rebota al retorno**', async () => {
+      abrir();
+      await pasar(0);
+      await responder({ ...PAGO, estado: 'EN_REVISION' });
+
+      expect(titulo()).toBe('Tu pago está en revisión');
+      expect(texto()).toContain('abc123');
+      await quieta();
+    });
+
+    it('**vencido y sin cobro: se acabó el tiempo, y puede intentarlo de nuevo**', async () => {
+      abrir('tok/1', 'no');
+      await pasar(0);
+      await responder({ ...PAGO, estado: 'VENCIDO' });
+
+      expect(titulo()).toBe('Se acabó el tiempo para pagar');
+      expect(texto()).toContain('No te cobramos. Puedes intentarlo de nuevo.');
+      expect(texto()).not.toContain('abc123');
+      expect(elemento().querySelector('mat-progress-bar')).toBeNull();
+      expect(elemento().querySelector('[role="status"] h1')).not.toBeNull();
+      await quieta();
+      expect(titulo()).toBe('Se acabó el tiempo para pagar');
+    });
+
+    it('**vencido, sin saber si se cobró: no lo afirma, vuelve al retorno a preguntarlo**', async () => {
+      abrir();
+      await pasar(0);
+      await responder({ ...PAGO, estado: 'VENCIDO' });
+      expect(titulo()).toBe('Estamos registrando tu pago');
+
+      await pasar(5_000);
+      await responder({ ...PAGO, estado: 'VENCIDO' });
+      expect(location.hash).toBe('#el-retorno');
+    });
+
+    it.each([
+      ['EN_REVISION', 'Tu pago está en revisión'],
+      ['POR_REGISTRAR', 'Estamos registrando tu pago'],
+    ])('**la dirección sola no basta para decir «no te cobramos»: %s**', async (estado, leido) => {
+      abrir('tok/1', 'no');
+      expect(titulo()).toBe('Estamos registrando tu pago');
+      await pasar(0);
+      await responder({ ...PAGO, estado });
+
+      expect(titulo()).toBe(leido);
     });
   });
 

@@ -8,6 +8,7 @@ import {
 } from '../src/generated/prisma/client';
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { ConfirmacionService } from '../src/pagos/confirmacion.service';
+import { ExpiracionService } from '../src/pagos/expiracion.service';
 import { PagosService } from '../src/pagos/pagos.service';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -23,6 +24,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 describe('ConfirmacionService', () => {
   let modulo: TestingModule;
   let confirmacion: ConfirmacionService;
+  let expiracion: ExpiracionService;
   let pagos: PagosService;
   let pasarela: PasarelaFake;
   let prisma: PrismaService;
@@ -65,6 +67,7 @@ describe('ConfirmacionService', () => {
     await modulo.init();
 
     confirmacion = modulo.get(ConfirmacionService);
+    expiracion = modulo.get(ExpiracionService);
     pagos = modulo.get(PagosService);
     pasarela = modulo.get(PasarelaPago);
     prisma = modulo.get(PrismaService);
@@ -275,24 +278,98 @@ describe('ConfirmacionService', () => {
     ).toBe(EstadoTransaccion.PENDIENTE);
   });
 
-  it('una transacción ya expirada no se confirma ni pregunta a la pasarela', async () => {
-    // Pasa de verdad: el barrido de los 15 minutos (T19) la expiró y el callback
-    // llega después. El bloque ya se liberó, así que confirmar acá dejaría dos
-    // reservas sobre la misma hora.
-    const { transaccionId } = await unPagoPendiente();
-    const token = await tokenDe(transaccionId);
-    await prisma.transaccion.update({
-      where: { id: transaccionId },
-      data: { estado: EstadoTransaccion.EXPIRADA },
+  /**
+   * Pasa de verdad: el barrido de los 15 minutos (T19) la expiró y la persona vuelve después. El
+   * bloque ya se liberó, así que confirmar acá dejaría dos reservas sobre la misma hora.
+   */
+  describe('volver tarde, con el pago ya vencido (T445)', () => {
+    const vencido = async (antes?: (token: string) => Promise<unknown>) => {
+      const { transaccionId } = await unPagoPendiente();
+      const token = await tokenDe(transaccionId);
+      await antes?.(token);
+      await prisma.transaccion.update({
+        where: { id: transaccionId },
+        data: { estado: EstadoTransaccion.EXPIRADA },
+      });
+
+      return { transaccionId, token };
+    };
+    const cobrar = (token: string) => pasarela.confirmar(token);
+
+    it.each([
+      ['la persona nunca pagó', () => undefined, undefined],
+      [
+        'Webpay lo rechazó',
+        () => (pasarela.respuesta = 'RECHAZADA'),
+        (token: string) => cobrar(token),
+      ],
+    ])(
+      '**%s: no hubo cobro, y no queda para revisión**',
+      async (_, preparar, antes) => {
+        preparar();
+        const { transaccionId, token } = await vencido(antes);
+
+        const resultado = await confirmacion.confirmar(token, efecto);
+
+        expect(resultado).toMatchObject({
+          estado: 'EXPIRADA',
+          requiereRevision: false,
+        });
+        expect(pasarela.consultas).toEqual([token]);
+        expect(
+          await prisma.transaccion.findUniqueOrThrow({
+            where: { id: transaccionId },
+          }),
+        ).toMatchObject({ requiereRevision: false });
+      },
+    );
+
+    it.each([
+      ['está cobrado', () => undefined, cobrar],
+      [
+        'pagó y nadie lo confirmó',
+        () => (pasarela.pagadoSinConfirmar = true),
+        undefined,
+      ],
+      [
+        'Webpay no responde',
+        () => (pasarela.fallarAlConsultar = true),
+        undefined,
+      ],
+    ])(
+      '**%s: queda para revisión, y no se confirma**',
+      async (_, preparar, antes) => {
+        preparar();
+        const { transaccionId, token } = await vencido(antes);
+        const confirmaciones = pasarela.confirmaciones.length;
+
+        const resultado = await confirmacion.confirmar(token, efecto);
+
+        expect(resultado).toMatchObject({
+          estado: 'EXPIRADA',
+          requiereRevision: true,
+        });
+        expect(efectos).toHaveLength(0);
+        expect(pasarela.confirmaciones).toHaveLength(confirmaciones);
+        expect(
+          await prisma.transaccion.findUniqueOrThrow({
+            where: { id: transaccionId },
+          }),
+        ).toMatchObject({
+          estado: EstadoTransaccion.EXPIRADA,
+          requiereRevision: true,
+          codigoAutorizacion: antes ? token.slice(0, 6).toUpperCase() : null,
+        });
+      },
+    );
+
+    it('el que ya está por revisar no se vuelve a consultar', async () => {
+      const { token } = await vencido(cobrar);
+      await confirmacion.confirmar(token, efecto);
+      await confirmacion.confirmar(token, efecto);
+
+      expect(pasarela.consultas).toHaveLength(1);
     });
-
-    const resultado = await confirmacion.confirmar(token, efecto);
-
-    expect(resultado.estado).toBe('EXPIRADA');
-    expect(efectos).toHaveLength(0);
-    expect(pasarela.confirmaciones).toHaveLength(0);
-    // Para revisión: si la pasarela llegó a cobrar, hay plata que devolver.
-    expect(resultado.requiereRevision).toBe(true);
   });
 
   it('un token que no es de ninguna transacción se rechaza', async () => {
@@ -339,7 +416,8 @@ describe('ConfirmacionService', () => {
     };
 
     /** El sitio recién reiniciado: no recuerda lo que Webpay ya respondió. */
-    const trasReiniciar = () => new ConfirmacionService(prisma, pasarela);
+    const trasReiniciar = () =>
+      new ConfirmacionService(prisma, pasarela, expiracion);
 
     beforeEach(() => {
       pasarela.fallarEnConfirmacionRepetida = true;

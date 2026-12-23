@@ -77,9 +77,11 @@ export class NoSocioController {
       };
     }
 
-    return volverDeWebpay(tokenWs, async () =>
-      destino(await this.reservas.confirmarDesdeRetorno(tokenWs)),
-    );
+    return volverDeWebpay(tokenWs, async () => {
+      const vuelta = await this.reservas.confirmarDesdeRetorno(tokenWs);
+
+      return { final: vuelta.final, url: destino(vuelta) };
+    });
   }
 }
 

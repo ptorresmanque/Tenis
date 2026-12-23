@@ -115,9 +115,11 @@ export class ReservaPublicaController {
       };
     }
 
-    return volverDeWebpay(tokenWs, async () =>
-      destinoDeLaVuelta(await this.retornoDeDiferencia.confirmar(tokenWs)),
-    );
+    return volverDeWebpay(tokenWs, async () => {
+      const vuelta = await this.retornoDeDiferencia.confirmar(tokenWs);
+
+      return { final: vuelta.final, url: destinoDeLaVuelta(vuelta) };
+    });
   }
 
   /** La grilla para mover desde el enlace, sin contar la reserva (T88). */

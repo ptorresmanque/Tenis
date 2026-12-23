@@ -15,6 +15,8 @@ import { LO_HECHO } from '../ui/material';
 
 /** Espejo de `EstadoDelPago` en la API. */
 interface Pago {
+  /** `VENCIDO` no dice si se cobró: eso lo averigua el retorno. */
+  estado: 'POR_REGISTRAR' | 'EN_REVISION' | 'VENCIDO';
   pagado: 'RESERVA' | 'CAMBIO_DE_RESERVA' | 'CUOTA' | 'INSCRIPCION_TORNEO';
   montoClp: number;
   codigo: string;
@@ -40,7 +42,8 @@ const PLAZO_MS = 60_000;
  * si la base volvió y, cuando responde, **vuelve al retorno**, que es el que registra y deja a la
  * persona en su pantalla de siempre. Acá no se confirma nada.
  *
- * Al minuto deja de insistir y dice «en revisión», con el código que el club busca en Finanzas.
+ * Al minuto deja de insistir y dice «en revisión», con el código que el club busca en Finanzas. Si
+ * el pago ya terminó así, o venció sin cobro, lo dice al tiro (T445).
  */
 @Component({
   selector: 'app-estado-del-pago',
@@ -108,7 +111,9 @@ export class EstadoDelPago {
   private readonly club = inject(Club).datos;
 
   protected readonly pago = signal<Pago | null>(null);
-  protected readonly vista = signal<'registrando' | 'en-revision' | 'desconocido'>('registrando');
+  protected readonly vista = signal<'registrando' | 'en-revision' | 'vencido' | 'desconocido'>(
+    'registrando',
+  );
 
   /** Ya se fue al retorno: no pregunta más mientras el navegador cambia de página. */
   private volviendo = false;
@@ -127,6 +132,11 @@ export class EstadoDelPago {
           texto:
             'Puede que ya te hayan cobrado. No pagues de nuevo: el club lo va a revisar. ' +
             'Si necesitas una respuesta antes, escríbele con este código.',
+        };
+      case 'vencido':
+        return {
+          titulo: 'Se acabó el tiempo para pagar',
+          texto: 'No te cobramos. Puedes intentarlo de nuevo.',
         };
       case 'desconocido':
         return {
@@ -147,7 +157,10 @@ export class EstadoDelPago {
 
   constructor() {
     // En el fragmento, que no viaja al servidor ni queda en su registro de visitas.
-    const token = inject(ActivatedRoute).snapshot.fragment;
+    const { fragment: token, queryParamMap } = inject(ActivatedRoute).snapshot;
+    // Lo pone el retorno después de preguntarle a Webpay. No basta solo: la dirección la puede
+    // escribir cualquiera, y el pago además tiene que estar vencido.
+    const sinCobro = queryParamMap.get('cobro') === 'no';
     if (!token) {
       this.vista.set('desconocido');
       return;
@@ -177,6 +190,8 @@ export class EstadoDelPago {
       )
       .subscribe(({ pago, vuelta }) => {
         this.pago.set(pago);
+        if (pago.estado === 'EN_REVISION') this.vista.set('en-revision');
+        if (pago.estado === 'VENCIDO' && sinCobro) this.vista.set('vencido');
         // La primera solo trae los datos: el retorno acaba de mandar a la persona acá, y volver
         // al tiro sería rebotar entre los dos.
         if (vuelta === 0 || this.vista() !== 'registrando') return;

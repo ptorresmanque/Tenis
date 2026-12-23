@@ -81,35 +81,43 @@ export class ExpiracionService implements OnModuleDestroy {
   }
 
   /**
-   * Deja «Por revisar» un pago vencido que la pasarela cobró, o que pudo cobrar: si la persona
-   * no volvió a la página, nadie más se entera. No lo confirma, porque su hora ya se ofreció a
-   * otros: lo resuelve el club en Finanzas › Pagos (`SPEC-pagos.md`, PR6 y PR7).
-   *
-   * Nunca falla: corre por detrás y no hay quien reciba el error.
+   * Revisa un vencido por detrás del barrido. Nunca falla: no hay quien reciba el error.
    *
    * `ponytail: si el sitio se reinicia en estos segundos, ese pago no se consulta. Cubrirlo pide
    * una columna que diga cuáles faltan.`
    */
   private async avisarSiSeCobro(id: number, token: string): Promise<void> {
     try {
-      const datos = await this.loQueHayQueRevisar(id, token);
-      if (!datos) return;
-
-      const { count } = await this.prisma.transaccion.updateMany({
-        // Solo si sigue vencida: la que otra vuelta alcanzó a confirmar está bien.
-        where: { id, estado: EstadoTransaccion.EXPIRADA },
-        data: { ...datos, requiereRevision: true },
-      });
-
-      if (count > 0) {
-        this.log.error(
-          `Transacción ${id}: venció y puede estar cobrada. Queda para revisión manual.`,
-        );
-      }
+      await this.revisarSiSeCobro(id, token);
     } catch (error) {
       this.log.error(
         `Transacción ${id}: venció, puede estar cobrada y no se alcanzó a marcar. Revisar a mano.`,
         error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+
+  /**
+   * Deja «Por revisar» un pago vencido que la pasarela cobró, o que pudo cobrar. No lo confirma,
+   * porque su hora ya se ofreció a otros: lo resuelve el club en Finanzas › Pagos
+   * (`SPEC-pagos.md`, PR6 y PR7).
+   *
+   * **Si termina sin marcarlo, es seguro que no se cobró.** Si no lo pudo anotar, falla: quien
+   * volvió tarde lee «no te cobramos» solo con esa certeza (T445).
+   */
+  async revisarSiSeCobro(id: number, token: string): Promise<void> {
+    const datos = await this.loQueHayQueRevisar(id, token);
+    if (!datos) return;
+
+    const { count } = await this.prisma.transaccion.updateMany({
+      // Solo si sigue vencida: la que otra vuelta alcanzó a confirmar está bien.
+      where: { id, estado: EstadoTransaccion.EXPIRADA },
+      data: { ...datos, requiereRevision: true },
+    });
+
+    if (count > 0) {
+      this.log.error(
+        `Transacción ${id}: venció y puede estar cobrada. Queda para revisión manual.`,
       );
     }
   }

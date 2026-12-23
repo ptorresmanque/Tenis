@@ -8,11 +8,17 @@ import {
 
 import { ConceptoPago } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { FinalDelPago, finalDelPago } from './retorno';
 
 /** Qué se pagó, con lo único que `pagos` sabe: ni la cancha, ni la hora, ni de quién (PR9). */
 type Pagado = ConceptoPago | 'CAMBIO_DE_RESERVA';
 
 export interface EstadoDelPago {
+  /**
+   * `POR_REGISTRAR` se resuelve volviendo al retorno. `VENCIDO` no dice si se cobró: eso lo
+   * sabe el retorno, que le pregunta a Webpay.
+   */
+  estado: FinalDelPago | 'POR_REGISTRAR';
   pagado: Pagado;
   montoClp: number;
   /** La `referencia`: con ella lo busca el club en Finanzas › Pagos. */
@@ -56,6 +62,8 @@ export class EstadoDelPagoController {
               conceptoId: true,
               montoClp: true,
               referencia: true,
+              estado: true,
+              requiereRevision: true,
             },
           })
         : null;
@@ -71,6 +79,7 @@ export class EstadoDelPagoController {
     const pagado = await this.pagado(pago);
 
     return {
+      estado: finalDelPago(pago) ?? 'POR_REGISTRAR',
       pagado,
       montoClp: pago.montoClp,
       codigo: pago.referencia,

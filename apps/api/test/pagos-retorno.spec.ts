@@ -1,17 +1,21 @@
 import { INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 
 import { AppModule } from '../src/app.module';
+import { sembrarCategoriasDeJuego } from '../src/arranque';
 import {
   ConceptoPago,
+  EstadoPagoInscripcion,
   EstadoReserva,
   EstadoTransaccion,
   Prisma,
   Superficie,
 } from '../src/generated/prisma/client';
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
+import { ConfirmacionService } from '../src/pagos/confirmacion.service';
 import { PagosService } from '../src/pagos/pagos.service';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
 import { PLAZO_DEL_RETORNO_MS } from '../src/pagos/retorno';
@@ -28,9 +32,10 @@ describe('Los cuatro retornos de Webpay', () => {
   let prisma: PrismaService;
 
   const NOMBRE_CANCHA = 'Cancha T444';
-  // Las cuotas y los torneos no necesitan existir: lo que se prueba es a dónde llega la persona.
-  const CONCEPTO_ID = 444_444;
+  const CORREO = 'socia@t444.test';
   let reservaId: number;
+  let cuotaId: number;
+  let inscripcionId: number;
 
   const RETORNOS = [
     ['la reserva', '/api/reservas/retorno', /\/reservas\/confirmacion\?/],
@@ -46,13 +51,30 @@ describe('Los cuatro retornos de Webpay', () => {
   /** Un pago esperando su vuelta por ese retorno. */
   const unPagoPara = async (ruta: string) => {
     const deReserva = ruta.startsWith('/api/reservas');
+    // La diferencia siempre viene después de la compra, que es el primer pago de la reserva.
+    if (ruta.endsWith('diferencia')) {
+      await prisma.transaccion.create({
+        data: {
+          concepto: ConceptoPago.RESERVA,
+          conceptoId: reservaId,
+          montoClp: 12000,
+          pasarela: 'doble',
+          referencia: `T444-${randomUUID().slice(0, 8)}`,
+          estado: EstadoTransaccion.AUTORIZADA,
+        },
+      });
+    }
     const pago = await pagos.iniciar({
       concepto: deReserva
         ? ConceptoPago.RESERVA
         : ruta.startsWith('/api/cuotas')
           ? ConceptoPago.CUOTA
           : ConceptoPago.INSCRIPCION_TORNEO,
-      conceptoId: deReserva ? reservaId : CONCEPTO_ID,
+      conceptoId: deReserva
+        ? reservaId
+        : ruta.startsWith('/api/cuotas')
+          ? cuotaId
+          : inscripcionId,
       montoClp: 4000,
       urlRetorno: 'https://club.local/retorno',
     });
@@ -107,12 +129,19 @@ describe('Los cuatro retornos de Webpay', () => {
     await prisma.transaccion.deleteMany({
       where: {
         OR: [
-          { conceptoId: CONCEPTO_ID },
           { concepto: ConceptoPago.RESERVA, conceptoId: reservaId ?? -1 },
+          { concepto: ConceptoPago.CUOTA, conceptoId: cuotaId ?? -1 },
+          {
+            concepto: ConceptoPago.INSCRIPCION_TORNEO,
+            conceptoId: inscripcionId ?? -1,
+          },
         ],
       },
     });
     await prisma.cancha.deleteMany({ where: { nombre: NOMBRE_CANCHA } });
+    await prisma.usuario.deleteMany({ where: { email: CORREO } });
+    await prisma.torneo.deleteMany({ where: { nombre: 'Torneo T444' } });
+    await prisma.jugador.deleteMany({ where: { apellido: 'T444' } });
   };
 
   beforeAll(async () => {
@@ -129,6 +158,7 @@ describe('Los cuatro retornos de Webpay', () => {
     pagos = app.get(PagosService);
     pasarela = app.get(PasarelaPago);
     prisma = app.get(PrismaService);
+    await sembrarCategoriasDeJuego(prisma);
   });
 
   beforeEach(async () => {
@@ -150,6 +180,52 @@ describe('Los cuatro retornos de Webpay', () => {
         nombre: 'Camila Visitante',
         email: 'camila@ejemplo.cl',
         telefono: '+56955556666',
+      },
+    }));
+
+    const usuario = await prisma.usuario.create({
+      data: {
+        email: CORREO,
+        nombre: 'Socia',
+        apellido: 'T444',
+        socio: {
+          create: {
+            numeroSocio: 'T444',
+            fechaIngreso: new Date('2026-01-01'),
+            alDiaHasta: new Date('2026-01-31'),
+            cuotas: { create: { periodo: '2026-02', montoClp: 4000 } },
+          },
+        },
+      },
+      select: { socio: { select: { cuotas: { select: { id: true } } } } },
+    });
+    cuotaId = usuario.socio!.cuotas[0].id;
+
+    const cuarta = await prisma.categoriaJuego.findUniqueOrThrow({
+      where: { nombre: '4ª' },
+    });
+    const torneo = await prisma.torneo.create({
+      data: {
+        nombre: 'Torneo T444',
+        fechaInicio: new Date('2041-08-10'),
+        fechaFin: new Date('2041-08-12'),
+        cierreInscripcion: new Date('2041-08-08'),
+        cuadros: {
+          create: {
+            categoriaJuegoId: cuarta.id,
+            cupo: 8,
+            montoInscripcionClp: 4000,
+          },
+        },
+      },
+      select: { id: true, cuadros: { select: { id: true } } },
+    });
+    ({ id: inscripcionId } = await prisma.inscripcionTorneo.create({
+      data: {
+        torneo: { connect: { id: torneo.id } },
+        torneoCategoria: { connect: { id: torneo.cuadros[0].id } },
+        jugador: { create: { nombre: 'Beto', apellido: 'T444' } },
+        estadoPago: EstadoPagoInscripcion.PENDIENTE,
       },
     }));
   });
@@ -217,6 +293,71 @@ describe('Los cuatro retornos de Webpay', () => {
       expect(await volver(ruta, tokenPasarela)).toMatch(deSiempre);
     },
   );
+
+  /** T445 (C8). Volver tarde, con otro monto o sin nada que pagar: la verdad, y en los cuatro. */
+  describe.each(RETORNOS)('%s, sin final feliz', (_, ruta) => {
+    const vencer = (id: number) =>
+      prisma.transaccion.update({
+        where: { id },
+        data: { estado: EstadoTransaccion.EXPIRADA },
+      });
+
+    it('**volvió tarde y está cobrado: en revisión, y no «rechazado»**', async () => {
+      const { transaccionId, tokenPasarela } = await unPagoPara(ruta);
+      await pasarela.confirmar(tokenPasarela);
+      await vencer(transaccionId);
+
+      expect(await volver(ruta, tokenPasarela)).toBe(laPagina(tokenPasarela));
+      expect(
+        await prisma.transaccion.findUniqueOrThrow({
+          where: { id: transaccionId },
+        }),
+      ).toMatchObject({
+        estado: EstadoTransaccion.EXPIRADA,
+        requiereRevision: true,
+      });
+    });
+
+    it('**volvió tarde y Webpay confirma que no cobró: se acabó el tiempo**', async () => {
+      const { transaccionId, tokenPasarela } = await unPagoPara(ruta);
+      await vencer(transaccionId);
+
+      const deUna = `http://localhost:4200/pagos/estado?cobro=no#${tokenPasarela}`;
+      expect(await volver(ruta, tokenPasarela)).toBe(deUna);
+      // Recargar dice lo mismo.
+      expect(await volver(ruta, tokenPasarela)).toBe(deUna);
+    });
+
+    it('**el monto no cuadra: en revisión, y no «confirmada»**', async () => {
+      pasarela.montoReportado = 1;
+      const { tokenPasarela } = await unPagoPara(ruta);
+
+      expect(await volver(ruta, tokenPasarela)).toBe(laPagina(tokenPasarela));
+      expect(await volver(ruta, tokenPasarela)).toBe(laPagina(tokenPasarela));
+    });
+
+    it('**se cobró y ya no había nada que pagar: en revisión**', async () => {
+      const { tokenPasarela } = await unPagoPara(ruta);
+      const confirmacion = app.get(ConfirmacionService);
+      const confirmar = confirmacion.confirmar.bind(
+        confirmacion,
+      ) as ConfirmacionService['confirmar'];
+      jest
+        .spyOn(confirmacion, 'confirmar')
+        .mockImplementation((token) =>
+          confirmar(token, () => Promise.resolve(false)),
+        );
+
+      expect(await volver(ruta, tokenPasarela)).toBe(laPagina(tokenPasarela));
+    });
+
+    it('un rechazo de verdad sigue en su pantalla de siempre', async () => {
+      pasarela.respuesta = 'RECHAZADA';
+      const { tokenPasarela } = await unPagoPara(ruta);
+
+      expect(await volver(ruta, tokenPasarela)).not.toContain('/pagos/estado');
+    });
+  });
 
   it.each(['/api/cuotas/retorno', '/api/torneos/inscripciones/retorno'])(
     'un token que no es nuestro no es un JSON: %s',

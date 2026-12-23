@@ -8,6 +8,7 @@ import {
 import { noRespondioATiempo, reintentarSiHayDeadlock } from '../prisma/errores';
 import { PrismaService } from '../prisma/prisma.service';
 import { transicionar } from './estados';
+import { ExpiracionService } from './expiracion.service';
 import { PasarelaPago, ResultadoPago } from './pasarela.port';
 
 /**
@@ -65,6 +66,7 @@ export class ConfirmacionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pasarela: PasarelaPago,
+    private readonly expiracion: ExpiracionService,
   ) {}
 
   /**
@@ -110,7 +112,7 @@ export class ConfirmacionService {
     }
 
     if (transaccion.estado !== EstadoTransaccion.PENDIENTE) {
-      // Ya resuelta. Se responde con lo guardado **sin preguntarle a la pasarela**:
+      // Ya resuelta. Se responde con lo guardado **sin confirmar con la pasarela**:
       // contra Webpay, un segundo commit del mismo token es un error, así que
       // preguntar de nuevo convertiría una recarga de página en una falla.
       this.sinAnotar.delete(tokenPasarela);
@@ -326,26 +328,26 @@ export class ConfirmacionService {
   /**
    * El resultado de una transacción ya resuelta.
    *
-   * Si estaba `EXPIRADA`, la marca para revisión: el barrido de los 15 minutos ya
-   * liberó el bloque, así que un cobro que llega después es plata que puede haber
-   * entrado sin nada a cambio.
+   * Si está `EXPIRADA` y sin marcar, primero se consulta si se cobró: el barrido de los 15
+   * minutos ya liberó la hora, así que un cobro es plata que entró sin nada a cambio y queda
+   * para revisión. Si no lo hubo, no hay nada que revisar (T445).
    */
   private async resultadoGuardado(
-    transaccion: Transaccion,
+    guardada: Transaccion,
   ): Promise<ResultadoConfirmacion> {
-    const revisar =
-      transaccion.requiereRevision ||
-      transaccion.estado === EstadoTransaccion.EXPIRADA;
+    let transaccion = guardada;
 
-    if (revisar && !transaccion.requiereRevision) {
-      await this.prisma.transaccion.update({
-        where: { id: transaccion.id },
-        data: { requiereRevision: true },
-      });
-      this.log.error(
-        `Transacción ${transaccion.id}: llegó una confirmación cuando ya estaba ` +
-          `${transaccion.estado}. Queda para revisión manual.`,
+    if (
+      transaccion.estado === EstadoTransaccion.EXPIRADA &&
+      !transaccion.requiereRevision
+    ) {
+      await this.expiracion.revisarSiSeCobro(
+        transaccion.id,
+        transaccion.tokenPasarela!,
       );
+      transaccion = await this.prisma.transaccion.findUniqueOrThrow({
+        where: { id: transaccion.id },
+      });
     }
 
     return {
@@ -356,7 +358,7 @@ export class ConfirmacionService {
       ultimosDigitos: transaccion.ultimosDigitos,
       // Guardado desde T395: quien recarga la página de un pago rechazado ve por qué.
       motivoRechazo: transaccion.motivoRechazo,
-      requiereRevision: revisar,
+      requiereRevision: transaccion.requiereRevision,
     };
   }
 }
