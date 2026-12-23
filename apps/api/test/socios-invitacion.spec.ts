@@ -11,6 +11,7 @@ import {
   ProveedorGoogle,
 } from '../src/identidad/google/google.port';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T32. El alta de socio por correo.
@@ -140,13 +141,16 @@ describe('Alta de socio por correo', () => {
     });
 
   const registrarse = (email = INVITADO) =>
-    request(servidor()).post('/api/auth/registro').send({
-      email,
-      nombre: 'Camila',
-      apellido: 'Invitada',
-      telefono: '+56911112222',
-      contrasena: CONTRASENA,
-    });
+    request(servidor())
+      .post('/api/auth/registro')
+      .send({
+        ...CASILLA_MARCADA,
+        email,
+        nombre: 'Camila',
+        apellido: 'Invitada',
+        telefono: '+56911112222',
+        contrasena: CONTRASENA,
+      });
 
   /** Entra con la contraseña y devuelve lo que la API dice de esa persona. */
   const quienEs = async (email: string) => {
@@ -170,9 +174,11 @@ describe('Alta de socio por correo', () => {
   /** El camino completo de Google, hasta la sesión abierta. */
   const entrarConGoogle = async () => {
     const inicio = await request(servidor())
-      .get('/api/auth/google')
-      .expect(302);
-    const state = new URL(inicio.headers.location).searchParams.get('state');
+      .post('/api/auth/google')
+      .send(CASILLA_MARCADA)
+      .expect(200);
+    const { url } = inicio.body as { url: string };
+    const state = new URL(url).searchParams.get('state');
     const cookie = (
       inicio.headers['set-cookie'] as unknown as string[]
     )[0].split(';')[0];

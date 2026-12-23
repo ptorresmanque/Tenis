@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 
-import { SoloAdmin, Yo } from '../guards';
+import { QuizasYo, SesionOpcional, SoloAdmin, Yo } from '../guards';
 import { IntentosFallidos, VENTANA_MS } from '../intentos';
 import type { UsuarioActual } from '../usuario-actual';
 import { leerFiltros, leerResolucion, leerSolicitud } from './contacto.dto';
@@ -37,8 +37,14 @@ export class ContactoPublicoController {
     private readonly envios: IntentosFallidos,
   ) {}
 
+  // La sesión es opcional: solo sirve para no preguntarle de nuevo a quien ya aceptó.
   @Post()
-  recibir(@Body() cuerpo: unknown, @Req() req: Request) {
+  @SesionOpcional()
+  recibir(
+    @Body() cuerpo: unknown,
+    @Req() req: Request,
+    @QuizasYo() yo: UsuarioActual | null,
+  ) {
     const llave = `contacto|${req.ip ?? 'sin-ip'}`;
 
     this.envios.contarPedido(
@@ -47,7 +53,7 @@ export class ContactoPublicoController {
         'antes de mandar otra, o llámanos al club.',
     );
 
-    return this.servicio.recibir(leerSolicitud(cuerpo));
+    return this.servicio.recibir(leerSolicitud(cuerpo), cuerpo, yo);
   }
 }
 

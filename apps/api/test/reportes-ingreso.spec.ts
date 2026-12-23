@@ -14,6 +14,7 @@ import {
   TipoCuota,
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T57: el ingreso del club por período.
@@ -51,7 +52,13 @@ describe('GET /api/admin/reportes/ingreso', () => {
 
     await request(app.getHttpServer())
       .post('/api/auth/registro')
-      .send({ email, contrasena: CONTRASENA, nombre: sufijo, apellido: 'Rep' })
+      .send({
+        ...CASILLA_MARCADA,
+        email,
+        contrasena: CONTRASENA,
+        nombre: sufijo,
+        apellido: 'Rep',
+      })
       .expect(201);
 
     const usuario = await prisma.usuario.update({

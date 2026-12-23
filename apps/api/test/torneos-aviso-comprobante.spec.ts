@@ -13,6 +13,7 @@ import { EstadoSocio } from '../src/generated/prisma/client';
 import { CorreoSaliente, EnviadorCorreo } from '../src/identidad/correo';
 import { IntentosFallidos } from '../src/identidad/intentos';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T130: cuando llega un comprobante de transferencia, sale un correo a cada
@@ -84,6 +85,7 @@ describe('El aviso de un comprobante a los administradores', () => {
       .toBuffer();
 
   const datos = (extra: Record<string, unknown> = {}) => ({
+    ...CASILLA_MARCADA,
     nombre: 'Camila',
     apellido: APELLIDO,
     telefono: `9 7${Math.floor(Math.random() * 10_000_000)
@@ -110,6 +112,7 @@ describe('El aviso de un comprobante a los administradores', () => {
     await request(servidor())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: sufijo,
@@ -253,6 +256,7 @@ describe('El aviso de un comprobante a los administradores', () => {
 
   it('el socio que transfiere también avisa', async () => {
     await transfiriendo(`/api/torneos/${torneoId}/inscripcion-socio`, {
+      ...CASILLA_MARCADA,
       categoriaJuegoId: cuartaId,
       medioPago: 'TRANSFERENCIA',
     })

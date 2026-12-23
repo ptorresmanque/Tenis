@@ -10,6 +10,7 @@ import {
   TipoCuota,
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T44: los casos que no son el camino feliz, y quién debe.
@@ -34,6 +35,7 @@ describe('Descuentos, anulación y morosidad', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

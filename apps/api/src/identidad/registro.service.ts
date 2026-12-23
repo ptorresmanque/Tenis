@@ -4,6 +4,7 @@ import { esViolacionDeUnicidad } from '../prisma/errores';
 import { PrismaService } from '../prisma/prisma.service';
 import { hashear, problemaDeContrasena } from './contrasena';
 import { CorreoSaliente, EnviadorCorreo, enviarOAnotar } from './correo';
+import { registrarConsentimiento } from './politica';
 import { DatosRegistro } from './registro.dto';
 import { InvitacionesService } from './socios/invitaciones.service';
 import { hashDeToken, nuevoToken } from './token';
@@ -68,17 +69,27 @@ export class RegistroService {
     let creado: { id: number };
 
     try {
-      creado = await this.prisma.usuario.create({
-        data: {
-          email: datos.email,
-          nombre: datos.nombre,
-          apellido: datos.apellido,
-          telefono: datos.telefono,
-          passwordHash,
-          verificacionTokenHash: hashDeToken(token),
-          verificacionExpiraEn: vencimientoDelEnlace(),
-        },
-        select: { id: true },
+      // La casilla ya se exigió en el controlador: la cuenta y lo que
+      // aceptó se crean juntas o no se crean (T425).
+      creado = await this.prisma.$transaction(async (tx) => {
+        const usuario = await tx.usuario.create({
+          data: {
+            email: datos.email,
+            nombre: datos.nombre,
+            apellido: datos.apellido,
+            telefono: datos.telefono,
+            passwordHash,
+            verificacionTokenHash: hashDeToken(token),
+            verificacionExpiraEn: vencimientoDelEnlace(),
+          },
+          select: { id: true },
+        });
+        await registrarConsentimiento(tx, {
+          origen: 'REGISTRO',
+          usuarioId: usuario.id,
+        });
+
+        return usuario;
       });
     } catch (error) {
       // El correo ya está tomado. Lo decide el índice único y no una consulta

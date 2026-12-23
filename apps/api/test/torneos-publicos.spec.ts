@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoTorneo } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T53: los torneos que se ven desde la calle.
@@ -64,6 +65,7 @@ describe('GET /api/torneos/publicos', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,
@@ -779,6 +781,7 @@ describe('GET /api/torneos/publicos', () => {
       await request(app.getHttpServer())
         .post(`/api/torneos/${torneoId}/inscripcion`)
         .send({
+          ...CASILLA_MARCADA,
           nombre: 'Elisa',
           apellido: APELLIDO,
           telefono: '+56 9 9999 0005',

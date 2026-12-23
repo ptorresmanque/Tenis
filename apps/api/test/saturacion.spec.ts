@@ -22,6 +22,7 @@ import {
 } from '../src/prisma/errores';
 import { conexionesDesde, PrismaService } from '../src/prisma/prisma.service';
 import { ReservaRepository } from '../src/reservas/reserva.repository';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T433. Cuando se agotan las conexiones a la base, la persona lee qué pasó y no un error
@@ -57,6 +58,7 @@ describe('Saturación de la base', () => {
     request(api)
       .post('/api/reservas/no-socio')
       .send({
+        ...CASILLA_MARCADA,
         canchaId,
         inicio: A_LAS_10,
         nombre: 'Camila Visitante',

@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatButton } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -26,9 +26,11 @@ import { map } from 'rxjs';
 
 import { errorDelCampo, proveerCampos } from '../../ui/campos';
 import { Auth, UsuarioActual } from '../../core/auth/auth';
+import { CONSENTIMIENTO } from '../../core/consentimiento';
 import { mensajeDelServidor } from '../../core/errores';
 import { irAPagar } from '../../core/pagos/ir-a-pagar';
 import { Aviso } from '../../ui/aviso';
+import { CasillaDeConsentimiento } from '../../ui/casilla-de-consentimiento';
 import { CategoriaPublica, InscripcionHecha, Torneos } from '../torneos.service';
 import { recordarPagoPendiente } from './pago-pendiente';
 import { Franja, franjasParaLaApi, RestriccionHoraria } from './restriccion-horaria';
@@ -79,7 +81,7 @@ const enBlanco = () => ({
     MatButton,
     MatStepperModule,
     FormsModule,
-    RouterLink,
+    CasillaDeConsentimiento,
     Aviso,
     RestriccionHoraria,
     TelefonoDirective,
@@ -344,14 +346,9 @@ const enBlanco = () => ({
             </fieldset>
           }
 
-          <!-- Inscribirse es consentir la publicación (decidido por el club el
-               2026-10-07), así que se dice antes del botón y no en la letra chica. -->
-          <p class="mt-4 max-w-prose text-sm text-muted-foreground">
-            En el sitio se publican tu nombre, tus resultados, las fotos y las transmisiones de
-            los partidos, y al inscribirte das tu consentimiento para eso. Puedes retirarlo
-            cuando quieras: lo explica la
-            <a routerLink="/privacidad" target="_blank" class="underline">política de privacidad</a>.
-          </p>
+          <!-- Se pregunta siempre, también al socio y a quien ya aceptó la política con su cuenta
+               (T429): acá se publican su nombre, sus resultados y sus fotos. -->
+          <app-casilla-de-consentimiento class="mt-4 max-w-prose" lugar="TORNEO" />
 
           <div class="mt-4 flex flex-wrap gap-3">
             <button matButton matStepperPrevious type="button">Atrás</button>
@@ -452,6 +449,7 @@ export class InscripcionATorneo {
   protected readonly CORREO = /^\s*[^\s@]+@[^\s@]+\.[^\s@]+\s*$/;
 
   private readonly pasos = viewChild.required(MatStepper);
+  private readonly casilla = viewChild.required(CasillaDeConsentimiento);
 
   /** En el teléfono los pasos van uno bajo el otro: en fila, sus nombres no caben. */
   protected readonly enTelefono = toSignal(
@@ -720,6 +718,8 @@ export class InscripcionATorneo {
       return;
     }
 
+    if (!this.casilla().exigir()) return;
+
     this.enviando.set(true);
 
     try {
@@ -729,7 +729,12 @@ export class InscripcionATorneo {
       const hecha = comoSocio
         ? await this.api.inscribirseComoSocio(
             this.torneoId(),
-            { categoriaJuegoId, medioPago, restricciones: franjasParaLaApi(this.franjas()) },
+            {
+              categoriaJuegoId,
+              medioPago,
+              restricciones: franjasParaLaApi(this.franjas()),
+              ...CONSENTIMIENTO,
+            },
             comprobante,
           )
         : await this.api.inscribirseEnTorneo(
@@ -743,6 +748,7 @@ export class InscripcionATorneo {
               categoriaJuegoId,
               medioPago,
               restricciones: franjasParaLaApi(this.franjas()),
+              ...CONSENTIMIENTO,
             },
             comprobante,
           );
@@ -755,6 +761,7 @@ export class InscripcionATorneo {
       this.franjas.set([]);
       // De vuelta al primer paso, sin los errores de los campos vacíos.
       this.pasos().reset();
+      this.casilla().reiniciar();
 
       // **Con Webpay se sigue a la pasarela en el acto**, sin un botón intermedio que
       // se pueda cerrar: es la mitad de "el pago no es un segundo paso" que el servidor

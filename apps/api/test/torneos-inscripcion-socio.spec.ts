@@ -10,7 +10,12 @@ import { AppModule } from '../src/app.module';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
 import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoSocio } from '../src/generated/prisma/client';
+import {
+  TEXTOS_DE_CONSENTIMIENTO,
+  VERSION_POLITICA,
+} from '../src/identidad/politica';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T129: el socio se inscribe sin llenar el formulario (punto 5 de la sexta parte).
@@ -50,6 +55,7 @@ describe('POST /api/torneos/:id/inscripcion-socio', () => {
     await request(servidor())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Javiera',
@@ -104,7 +110,7 @@ describe('POST /api/torneos/:id/inscripcion-socio', () => {
     request(servidor())
       .post(`/api/torneos/${torneoId}/inscripcion-socio`)
       .set('Cookie', cookie)
-      .send({ categoriaJuegoId: cuartaId, ...cuerpo });
+      .send({ ...CASILLA_MARCADA, categoriaJuegoId: cuartaId, ...cuerpo });
 
   /** La inscripción de este torneo, con su jugador. */
   const laInscripcion = (torneoId: number) =>
@@ -237,6 +243,34 @@ describe('POST /api/torneos/:id/inscripcion-socio', () => {
       .expect(401);
   });
 
+  it('**también acepta la política, aunque ya la aceptó con su cuenta** (T429)', async () => {
+    // Su cuenta no cubre esto: acá se publican su nombre, sus resultados y sus fotos.
+    const torneoId = await crearTorneo();
+
+    const rechazo = await inscribirse(torneoId, {
+      aceptaPolitica: false,
+    }).expect(400);
+    expect((rechazo.body as { message: string }).message).toBe(
+      'Para seguir, marca la casilla.',
+    );
+    expect(await prisma.inscripcionTorneo.count({ where: { torneoId } })).toBe(
+      0,
+    );
+
+    const { id } = (await inscribirse(torneoId).expect(201)).body as {
+      id: number;
+    };
+    const { usuarioId } = await prisma.socio.findFirstOrThrow({
+      where: { usuario: { apellido: APELLIDO } },
+      select: { usuarioId: true },
+    });
+    expect(
+      await prisma.consentimiento.findMany({
+        where: { origen: 'TORNEO', referenciaId: id },
+      }),
+    ).toMatchObject([{ usuarioId, texto: TEXTOS_DE_CONSENTIMIENTO.TORNEO }]);
+  });
+
   describe('su jugador', () => {
     it('**el que ya jugó como externo queda vinculado**, sin crear otro', async () => {
       // Jugó el año pasado desde la calle, con su nombre y su teléfono: sus puntos y
@@ -354,6 +388,8 @@ describe('POST /api/torneos/:id/inscripcion-socio', () => {
         .set('Cookie', cookieSocio)
         .field('categoriaJuegoId', String(cuartaId))
         .field('medioPago', 'TRANSFERENCIA')
+        .field('aceptaPolitica', 'true')
+        .field('versionPolitica', VERSION_POLITICA)
         .attach('comprobante', imagen, 'transferencia.jpg')
         .expect(201);
 

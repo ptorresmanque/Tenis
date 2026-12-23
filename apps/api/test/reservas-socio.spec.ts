@@ -15,6 +15,7 @@ import { UsuarioActual } from '../src/identidad/usuario-actual';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ReservasService } from '../src/reservas/reservas.service';
 import { sembrarCatalogo } from '../prisma/seed-catalogo';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T22. La reserva del socio, de punta a punta.
@@ -183,6 +184,7 @@ describe('POST /api/reservas — reserva de socio', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `desechable${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Desechable',

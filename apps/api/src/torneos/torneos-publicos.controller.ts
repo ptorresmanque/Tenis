@@ -20,7 +20,7 @@ import type { Request, Response } from 'express';
 
 import { carpetaDeSubidas, LIMITES_DE_SUBIDA } from '../comun/imagenes';
 import { api, web } from '../comun/urls';
-import { SoloSocio, Yo } from '../identidad/guards';
+import { QuizasYo, SesionOpcional, SoloSocio, Yo } from '../identidad/guards';
 import { IntentosFallidos, VENTANA_MS } from '../identidad/intentos';
 import type { UsuarioActual } from '../identidad/usuario-actual';
 import { ComprobantesDeInscripcion } from './comprobantes.service';
@@ -141,6 +141,8 @@ export class TorneosPublicosController {
    * del cuerpo.
    */
   @Post(':torneoId/inscripcion')
+  // Con sesión, la aceptación de la política queda a nombre de la cuenta (T429).
+  @SesionOpcional()
   // **La imagen del comprobante viaja en este mismo envío** cuando el jugador elige
   // transferir: sin ella el servidor rechaza la inscripción y no queda fila. El
   // interceptor deja pasar intacto el cuerpo JSON del que paga con Webpay o del que se
@@ -152,6 +154,7 @@ export class TorneosPublicosController {
     @Param('torneoId', ParseIntPipe) torneoId: number,
     @Body() cuerpo: unknown,
     @Req() req: Request,
+    @QuizasYo() yo: UsuarioActual | null,
     @UploadedFile() archivo?: { buffer: Buffer },
   ) {
     const llave = this.llaveDelFreno(req);
@@ -168,6 +171,7 @@ export class TorneosPublicosController {
       const hecha = await this.inscripciones.inscribirDesdeLaCalle(
         torneoId,
         leerInscripcionPublica(cuerpo),
+        { usuarioId: yo?.id },
         archivo?.buffer,
       );
 
@@ -212,7 +216,7 @@ export class TorneosPublicosController {
     return this.inscripciones.inscribirAlSocio(
       torneoId,
       // `@SoloSocio()` ya comprobó que tiene ficha.
-      { socioId: yo.socioId as number, email: yo.email },
+      { socioId: yo.socioId as number, email: yo.email, usuarioId: yo.id },
       leerInscripcionDeSocio(cuerpo),
       archivo?.buffer,
     );

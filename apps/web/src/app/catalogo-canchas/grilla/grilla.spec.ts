@@ -87,6 +87,8 @@ describe('Grilla', () => {
     parametros: Record<string, string> = {},
     opciones: {
       socioId?: number | null;
+      /** La cuenta que todavía no acepta la política (T426). */
+      debeAceptarPolitica?: boolean;
       reportables?:
         | {
             reservaId: number;
@@ -175,7 +177,11 @@ describe('Grilla', () => {
             usuario: signal(
               opciones.socioId === undefined
                 ? null
-                : { id: 1, socioId: opciones.socioId },
+                : {
+                    id: 1,
+                    socioId: opciones.socioId,
+                    debeAceptarPolitica: opciones.debeAceptarPolitica,
+                  },
             ).asReadonly(),
           },
         },
@@ -729,6 +735,40 @@ describe('Grilla', () => {
       fixture.detectChanges();
 
       expect(barra()).toBeNull();
+    });
+  });
+
+  /** T426. La cuenta que no ha aceptado la política la acepta antes de reservar. */
+  describe('reservar sin haber aceptado la política (T426)', () => {
+    const reservar = async () => {
+      [...el().querySelectorAll('app-barra-fija button')]
+        .find((boton) => enTexto(boton) === 'Reservar')!
+        .dispatchEvent(new Event('click'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const LA_HORA = { fecha: '2026-08-17', cancha: '1', inicio: '18:00' };
+
+    it('**va a aceptarla y vuelve con la misma hora marcada**', async () => {
+      await montar(DIA, { ...LA_HORA, duracion: '90' }, { socioId: 4, debeAceptarPolitica: true });
+      await reservar();
+
+      expect(el().querySelector('app-reservar')).toBeNull();
+      const [ruta, extras] = navegar.mock.calls.at(-1)!;
+      expect(ruta).toEqual(['/aceptar-politica']);
+      const vuelta = new URL(extras.queryParams.volver, 'http://fedal.test');
+      expect(vuelta.pathname).toBe('/disponibilidad');
+      expect(Object.fromEntries(vuelta.searchParams)).toEqual({ ...LA_HORA, duracion: '90' });
+    });
+
+    it('a quien ya aceptó, o no tiene cuenta, se le abre la reserva', async () => {
+      await montar(DIA, LA_HORA, { socioId: 4, debeAceptarPolitica: false });
+      await reservar();
+      expect(el().querySelector('app-reservar')).not.toBeNull();
+
+      await montar(DIA, LA_HORA);
+      await reservar();
+      expect(el().querySelector('app-reservar')).not.toBeNull();
     });
   });
 

@@ -6,6 +6,8 @@ import {
 
 import { EstadoSolicitud, TipoSolicitud } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { pedirConsentimiento, registrarConsentimiento } from '../politica';
+import type { UsuarioActual } from '../usuario-actual';
 
 export interface SolicitudNueva {
   tipo: TipoSolicitud;
@@ -28,8 +30,31 @@ export interface SolicitudNueva {
 export class ContactoService {
   constructor(private readonly prisma: PrismaService) {}
 
-  recibir(datos: SolicitudNueva) {
-    return this.prisma.solicitudContacto.create({ data: datos });
+  /**
+   * Guarda la consulta junto con lo que la persona aceptó (T424).
+   *
+   * @param cuerpo El pedido tal como llegó, de donde sale la casilla.
+   */
+  async recibir(
+    datos: SolicitudNueva,
+    cuerpo: unknown,
+    yo: UsuarioActual | null,
+  ) {
+    const aceptacion = await pedirConsentimiento(this.prisma, cuerpo, yo);
+    if (!aceptacion) {
+      return this.prisma.solicitudContacto.create({ data: datos });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const solicitud = await tx.solicitudContacto.create({ data: datos });
+      await registrarConsentimiento(tx, {
+        ...aceptacion,
+        origen: 'CONTACTO',
+        referenciaId: solicitud.id,
+      });
+
+      return solicitud;
+    });
   }
 
   /** La bandeja del club, de la más nueva a la más vieja. */

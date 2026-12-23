@@ -10,7 +10,13 @@ import {
 } from '../src/identidad/google/google.port';
 import { NOMBRE_COOKIE } from '../src/identidad/sesion/cookie';
 import { SesionService } from '../src/identidad/sesion/sesion.service';
+import {
+  registrarConsentimiento,
+  TEXTOS_DE_CONSENTIMIENTO,
+  VERSION_POLITICA,
+} from '../src/identidad/politica';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T7. La tarea con más superficie de ataque de `identidad`.
@@ -95,9 +101,29 @@ describe('Entrar con Google', () => {
       .get(`/api/auth/google/callback?${consulta}`)
       .set('Cookie', cookie);
 
-  /** El camino completo y feliz: ir a Google y volver con un código bueno. */
+  /** El camino completo de quien ya tiene cuenta: ir a Google y volver con un código bueno. */
   const entrarConGoogle = async () => {
     const { cookie, state } = await empezar();
+    return volver(cookie, `code=${CODIGO}&state=${state}`).expect(302);
+  };
+
+  /** Marcar la casilla en /aceptar-politica: de vuelta a Google, con la aceptación (T427). */
+  const aceptar = async (): Promise<{ cookie: string; state: string }> => {
+    const respuesta = await request(servidor())
+      .post('/api/auth/google')
+      .send(CASILLA_MARCADA)
+      .expect(200);
+    const { url } = respuesta.body as { url: string };
+    const cookies = respuesta.headers['set-cookie'] as unknown as string[];
+
+    return {
+      cookie: cookies[0].split(';')[0],
+      state: new URL(url).searchParams.get('state') ?? '',
+    };
+  };
+
+  const crearCuentaConGoogle = async () => {
+    const { cookie, state } = await aceptar();
     return volver(cookie, `code=${CODIGO}&state=${state}`).expect(302);
   };
 
@@ -132,8 +158,8 @@ describe('Entrar con Google', () => {
     expect(respuesta.headers.location).toContain('error=sin_configurar');
   });
 
-  it('con un correo nuevo crea la cuenta y abre sesión', async () => {
-    const respuesta = await entrarConGoogle();
+  it('con un correo nuevo y la casilla, crea la cuenta y abre sesión', async () => {
+    const respuesta = await crearCuentaConGoogle();
 
     const [usuario] = await usuarios();
     expect(usuario.googleId).toBe('google-123');
@@ -142,7 +168,7 @@ describe('Entrar con Google', () => {
   });
 
   it('la cuenta que crea Google no tiene contraseña', async () => {
-    await entrarConGoogle();
+    await crearCuentaConGoogle();
 
     const [usuario] = await usuarios();
     // Quien entra solo con Google nunca eligió una contraseña; inventarle una
@@ -213,7 +239,21 @@ describe('Entrar con Google', () => {
       ).toBe(1);
     });
 
-    it('conserva la contraseña si el correo ya estaba verificado', async () => {
+    it('**vuelve a pedir la política: la casilla la marcó quien la registró**', async () => {
+      const previo = await registrarSinVerificar();
+      await registrarConsentimiento(prisma, {
+        origen: 'REGISTRO',
+        usuarioId: previo.id,
+      });
+
+      await entrarConGoogle();
+
+      expect(
+        await prisma.consentimiento.count({ where: { usuarioId: previo.id } }),
+      ).toBe(0);
+    });
+
+    it('conserva la contraseña y lo aceptado si el correo ya estaba verificado', async () => {
       const previo = await prisma.usuario.create({
         data: {
           email,
@@ -224,8 +264,16 @@ describe('Entrar con Google', () => {
         },
       });
 
+      await registrarConsentimiento(prisma, {
+        origen: 'REGISTRO',
+        usuarioId: previo.id,
+      });
+
       await entrarConGoogle();
 
+      expect(
+        await prisma.consentimiento.count({ where: { usuarioId: previo.id } }),
+      ).toBe(1);
       // Acá la misma persona demostró el correo por dos caminos: no hay motivo
       // para quitarle la contraseña que venía usando.
       const [usuario] = await usuarios();
@@ -234,10 +282,125 @@ describe('Entrar con Google', () => {
   });
 
   it('volver a entrar con la misma cuenta de Google no crea otra', async () => {
-    await entrarConGoogle();
+    await crearCuentaConGoogle();
     await entrarConGoogle();
 
     expect(await usuarios()).toHaveLength(1);
+  });
+
+  describe('aceptar la política antes de crear la cuenta (T427)', () => {
+    const consentimientos = () =>
+      prisma.consentimiento.findMany({
+        where: { usuario: { email: { endsWith: DOMINIO } } },
+      });
+
+    it('**sin haber aceptado no queda ninguna fila, y va a aceptar** (CO3)', async () => {
+      const respuesta = await entrarConGoogle();
+
+      expect(respuesta.headers.location).toMatch(
+        /\/aceptar-politica\?con=google$/,
+      );
+      // Ni el correo ni el nombre viajan en la dirección o quedan en una cookie: todavía no
+      // hay permiso para tratarlos.
+      const todo = JSON.stringify(respuesta.headers);
+      expect(todo).not.toContain(email);
+      expect(todo).not.toContain('Rojas');
+      expect(cookieDeSesion(respuesta)).toBeUndefined();
+      expect(await usuarios()).toHaveLength(0);
+    });
+
+    it('**aceptando, la cuenta queda con lo que aceptó**', async () => {
+      await crearCuentaConGoogle();
+
+      expect(await consentimientos()).toMatchObject([
+        {
+          origen: 'GOOGLE',
+          texto: TEXTOS_DE_CONSENTIMIENTO.GOOGLE,
+          versionPolitica: VERSION_POLITICA,
+        },
+      ]);
+    });
+
+    it('quien ya tiene cuenta entra directo, sin anotarle nada', async () => {
+      await prisma.usuario.create({
+        data: { email, nombre: 'Matías', apellido: 'Rojas' },
+      });
+
+      const respuesta = await entrarConGoogle();
+
+      expect(respuesta.headers.location).not.toContain('aceptar-politica');
+      expect(cookieDeSesion(respuesta)).toBeDefined();
+      expect(await consentimientos()).toHaveLength(0);
+    });
+
+    it('sin la casilla responde 400, y con otra versión 409, sin empezar el flujo', async () => {
+      for (const [cuerpo, estado] of [
+        [{ ...CASILLA_MARCADA, aceptaPolitica: false }, 400],
+        [{ ...CASILLA_MARCADA, versionPolitica: '1.0' }, 409],
+      ] as const) {
+        const respuesta = await request(servidor())
+          .post('/api/auth/google')
+          .send(cuerpo)
+          .expect(estado);
+        expect(respuesta.headers['set-cookie']).toBeUndefined();
+      }
+    });
+
+    it('un enlace no acepta por nadie: la aceptación en un GET no cuenta', async () => {
+      const respuesta = await request(servidor())
+        .get(
+          `/api/auth/google?aceptaPolitica=true&versionPolitica=${VERSION_POLITICA}`,
+        )
+        .expect(302);
+      const cookie = (
+        respuesta.headers['set-cookie'] as unknown as string[]
+      )[0].split(';')[0];
+      const state = new URL(respuesta.headers.location).searchParams.get(
+        'state',
+      );
+
+      await volver(cookie, `code=${CODIGO}&state=${state}`).expect(302);
+
+      expect(await usuarios()).toHaveLength(0);
+    });
+
+    it('una cookie alterada, de otra versión o que ya venció no crea la cuenta', async () => {
+      const { cookie, state } = await aceptar();
+      const consulta = `code=${CODIGO}&state=${state}`;
+
+      const deOtraVersion = await volver(
+        cookie.replace(new RegExp(`${VERSION_POLITICA}$`), '1.0'),
+        consulta,
+      ).expect(302);
+      expect(deOtraVersion.headers.location).toContain('/aceptar-politica');
+
+      const alterada = await volver(
+        cookie.replace('google_oauth=', 'google_oauth=x'),
+        consulta,
+      ).expect(302);
+      expect(alterada.headers.location).toContain('error=sin_perfil');
+
+      // La que venció, el navegador ya no la manda.
+      const vencida = await request(servidor())
+        .get(`/api/auth/google/callback?${consulta}`)
+        .expect(302);
+      expect(vencida.headers.location).toContain('error=sin_perfil');
+
+      expect(await usuarios()).toHaveLength(0);
+    });
+
+    it('sin credenciales configuradas responde 503 y dice qué hacer', async () => {
+      configurado = false;
+
+      const respuesta = await request(servidor())
+        .post('/api/auth/google')
+        .send(CASILLA_MARCADA)
+        .expect(503);
+
+      expect((respuesta.body as { message: string }).message).toContain(
+        'correo y contraseña',
+      );
+    });
   });
 
   describe('correo sin verificar', () => {
@@ -276,8 +439,8 @@ describe('Entrar con Google', () => {
       );
     });
 
-    it('tampoco crea una cuenta nueva', async () => {
-      await entrarConGoogle();
+    it('tampoco crea una cuenta nueva, ni con la casilla marcada', async () => {
+      await crearCuentaConGoogle();
 
       expect(await usuarios()).toHaveLength(0);
     });

@@ -2,6 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
+import { Consentimiento } from '../core/consentimiento';
+
 /** Los cuatro públicos que el perfil describe, y que van a manos distintas. */
 export type TipoSolicitud = 'SOCIO' | 'CLASES' | 'EMPRESA' | 'OTRO';
 export type EstadoSolicitud = 'NUEVA' | 'ATENDIDA' | 'DESCARTADA';
@@ -38,7 +40,7 @@ export interface Solicitud {
 export class Contacto {
   private readonly http = inject(HttpClient);
 
-  enviar(solicitud: SolicitudNueva): Promise<Solicitud> {
+  enviar(solicitud: SolicitudNueva & Partial<Consentimiento>): Promise<Solicitud> {
     return firstValueFrom(
       this.http.post<Solicitud>('/api/contacto', solicitud),
     );

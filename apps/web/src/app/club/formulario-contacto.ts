@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -6,8 +6,11 @@ import { MatInput } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
 import { errorDelCampo, proveerCampos } from '../ui/campos';
-import { mensajeDelServidor } from '../core/errores';
+import { Auth } from '../core/auth/auth';
+import { CONSENTIMIENTO } from '../core/consentimiento';
+import { FALTA_LA_CASILLA, mensajeDelServidor, pideLaCasilla } from '../core/errores';
 import { Aviso } from '../ui/aviso';
+import { CasillaDeConsentimiento } from '../ui/casilla-de-consentimiento';
 import { Contacto, TipoSolicitud } from './contacto.service';
 import { TelefonoDirective } from '../ui/telefono';
 
@@ -48,6 +51,7 @@ function enBlanco(tipo: TipoSolicitud = 'SOCIO') {
     MatButton,
     FormsModule,
     Aviso,
+    CasillaDeConsentimiento,
     TelefonoDirective,
   ],
   providers: [proveerCampos()],
@@ -121,6 +125,10 @@ function enBlanco(tipo: TipoSolicitud = 'SOCIO') {
             <mat-hint>Opcional.</mat-hint>
           </mat-form-field>
 
+          @if (pideConsentimiento()) {
+            <app-casilla-de-consentimiento lugar="CONTACTO" />
+          }
+
           @if (error(); as falla) {
             <app-aviso variante="error">{{ falla }}</app-aviso>
           }
@@ -146,6 +154,14 @@ export class FormularioContacto {
   private readonly api = inject(Contacto);
 
   protected readonly TIPOS = TIPOS;
+
+  private readonly auth = inject(Auth);
+  private readonly casilla = viewChild(CasillaDeConsentimiento);
+
+  /** A todos, menos a quien ya aceptó la versión vigente con su cuenta (T424). */
+  protected readonly pideConsentimiento = computed(
+    () => this.auth.usuario()?.debeAceptarPolitica !== false,
+  );
 
   /**
    * Con qué consulta llega la persona.
@@ -173,6 +189,10 @@ export class FormularioContacto {
 
   protected async enviar(): Promise<void> {
     this.error.set(null);
+
+    const casilla = this.casilla();
+    if (casilla && !casilla.exigir()) return;
+
     this.enviando.set(true);
 
     try {
@@ -180,10 +200,16 @@ export class FormularioContacto {
       // escrito en pantalla, y mandarlo por referencia significa que quien lo reciba
       // —hoy el cliente HTTP, mañana cualquier cosa que lo lea tarde— se encuentre
       // con los campos ya en blanco.
-      await this.api.enviar({ ...this.datos });
+      await this.api.enviar({ ...this.datos, ...(casilla && CONSENTIMIENTO) });
       this.enviado.set(true);
       Object.assign(this.datos, enBlanco(this.tipoInicial()));
     } catch (falla) {
+      if (!casilla && pideLaCasilla(falla)) {
+        await this.auth.refrescar();
+        this.error.set(FALTA_LA_CASILLA);
+        return;
+      }
+
       // El del servidor: "Deja un correo o un teléfono" dice qué corregir, y el 429
       // dice cuánto esperar. Las dos frases están escritas para leerse.
       this.error.set(

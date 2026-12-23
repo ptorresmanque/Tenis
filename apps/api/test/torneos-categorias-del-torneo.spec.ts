@@ -7,6 +7,7 @@ import { sembrarCategoriasDeJuego } from '../src/arranque';
 import { hoyEnElClub } from '../src/comun/tiempo';
 import { Superficie } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T61: un torneo corre varios cuadros, uno por categoría de juego.
@@ -41,6 +42,7 @@ describe('Torneos: las categorías de un torneo', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

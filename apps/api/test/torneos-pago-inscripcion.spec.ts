@@ -15,6 +15,7 @@ import {
 } from '../src/generated/prisma/client';
 import { FALLOS_TOLERADOS, IntentosFallidos } from '../src/identidad/intentos';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T66: el pago de la inscripción.
@@ -76,6 +77,7 @@ describe('El pago de la inscripción a un torneo', () => {
 
   /** Los datos del formulario, con un teléfono distinto en cada llamada. */
   const datos = (extra: Record<string, unknown> = {}) => ({
+    ...CASILLA_MARCADA,
     nombre: 'Rodrigo',
     apellido: APELLIDO,
     telefono: `+56 9 7${Math.floor(Math.random() * 10_000_000)
@@ -177,6 +179,7 @@ describe('El pago de la inscripción a un torneo', () => {
       await request(app.getHttpServer())
         .post('/api/auth/registro')
         .send({
+          ...CASILLA_MARCADA,
           email: `${sufijo}${DOMINIO}`,
           contrasena: CONTRASENA,
           nombre: sufijo,
@@ -236,6 +239,7 @@ describe('El pago de la inscripción a un torneo', () => {
     const respuesta = await request(app.getHttpServer())
       .post(`/api/torneos/${gratis.id}/inscripcion`)
       .send({
+        ...CASILLA_MARCADA,
         nombre: 'Gratis',
         apellido: APELLIDO,
         telefono: '+56 9 6666 5555',
@@ -346,6 +350,7 @@ describe('El pago de la inscripción a un torneo', () => {
       await request(app.getHttpServer())
         .post(`/api/torneos/${gratis.id}/inscripcion`)
         .send({
+          ...CASILLA_MARCADA,
           nombre: 'Gratis',
           apellido: APELLIDO,
           telefono: '+56 9 6666 4444',
@@ -541,13 +546,21 @@ describe('El pago de la inscripción a un torneo', () => {
     const sigueViva = async (id: number) =>
       (await prisma.inscripcionTorneo.findUnique({ where: { id } })) !== null;
 
+    const aceptaciones = (id: number) =>
+      prisma.consentimiento.count({
+        where: { origen: 'TORNEO', referenciaId: id },
+      });
+
     it('**cerrar la ventana de Webpay suelta el cupo**', async () => {
       const { id } = (await inscribirse().expect(201)).body as { id: number };
       await envejecer(id);
+      expect(await aceptaciones(id)).toBe(1);
 
       await mirarElCalendario();
 
       expect(await sigueViva(id)).toBe(false);
+      // Lo que aceptó se guarda mientras exista la inscripción (política, § 5).
+      expect(await aceptaciones(id)).toBe(0);
     });
 
     it('el cupo vuelve a estar libre, que es el punto', async () => {
@@ -627,6 +640,7 @@ describe('El pago de la inscripción a un torneo', () => {
       await mirarElCalendario();
 
       expect(await sigueViva(id)).toBe(true);
+      expect(await aceptaciones(id)).toBe(1);
     });
 
     it('**la que anotó el admin a mano no se toca**', async () => {
@@ -672,6 +686,7 @@ describe('El pago de la inscripción a un torneo', () => {
         .expect(302);
 
       expect(await sigueViva(id)).toBe(false);
+      expect(await aceptaciones(id)).toBe(0);
     });
 
     it('**volver desde la pantalla de error de Webpay suelta el cupo, sin confirmar nada**', async () => {
@@ -780,6 +795,7 @@ describe('El pago de la inscripción a un torneo', () => {
 
         expect((respuesta.body as { soltada: boolean }).soltada).toBe(false);
         expect(await sigueViva(id)).toBe(true);
+        expect(await aceptaciones(id)).toBe(1);
       });
 
       it('no suelta la transferencia de nadie', async () => {
@@ -790,6 +806,7 @@ describe('El pago de la inscripción a un torneo', () => {
         await soltar(token).expect(201);
 
         expect(await sigueViva(id)).toBe(true);
+        expect(await aceptaciones(id)).toBe(1);
       });
 
       it('**soltar el cupo devuelve la cuota del freno**', async () => {
@@ -1143,6 +1160,7 @@ describe('El pago de la inscripción a un torneo', () => {
         await request(app.getHttpServer())
           .post(`/api/torneos/${gratis.id}/inscripcion`)
           .send({
+            ...CASILLA_MARCADA,
             nombre: 'Gratis',
             apellido: APELLIDO,
             telefono: '+56 9 4444 3333',

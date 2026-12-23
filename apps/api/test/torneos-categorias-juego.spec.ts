@@ -5,6 +5,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { CATEGORIAS_DE_JUEGO, sembrarCategoriasDeJuego } from '../src/arranque';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T60: la categoría de juego del jugador —5ª, 4ª, … Honor—. Separa cuadros y, desde
@@ -33,6 +34,7 @@ describe('Torneos: la categoría de juego', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

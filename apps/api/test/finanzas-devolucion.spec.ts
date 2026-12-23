@@ -20,6 +20,7 @@ import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { AnulacionService } from '../src/pagos/anulacion.service';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T397 (`SPEC-panel.md` § Los pagos del club, F7 y F8). Desde la ficha de un pago, el admin lo
@@ -57,6 +58,7 @@ describe('Finanzas › Pagos: revisar y devolver (T397)', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

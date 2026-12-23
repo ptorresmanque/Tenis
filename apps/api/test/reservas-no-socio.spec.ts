@@ -10,6 +10,13 @@ import { PasarelaPago } from '../src/pagos/pasarela.port';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { EventosDeReserva } from '../src/reservas/eventos';
 import { ReservaNoSocioService } from '../src/reservas/reserva-no-socio.service';
+import { SesionService } from '../src/identidad/sesion/sesion.service';
+import { NOMBRE_COOKIE } from '../src/identidad/sesion/cookie';
+import {
+  TEXTOS_DE_CONSENTIMIENTO,
+  VERSION_POLITICA,
+} from '../src/identidad/politica';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T23. El corazón de la demo: un visitante sin cuenta reserva una hora y la paga.
@@ -54,7 +61,13 @@ describe('Reserva de no-socio con pago', () => {
   const reservarYPagar = async (parche: Record<string, unknown> = {}) => {
     const respuesta = await request(app.getHttpServer())
       .post('/api/reservas/no-socio')
-      .send({ canchaId, inicio: A_LAS_10, ...datosDelVisitante, ...parche });
+      .send({
+        canchaId,
+        inicio: A_LAS_10,
+        ...datosDelVisitante,
+        ...CASILLA_MARCADA,
+        ...parche,
+      });
 
     return respuesta as Omit<typeof respuesta, 'body'> & {
       body: {
@@ -158,6 +171,105 @@ describe('Reserva de no-socio con pago', () => {
       nombre: 'Camila Visitante',
       // Normalizado (T120): `56` y los 9 dígitos, como se escribiera.
       telefono: '56955556666',
+    });
+  });
+
+  describe('la casilla del consentimiento (T428)', () => {
+    const consentimientosDe = (reservaId: number) =>
+      prisma.consentimiento.findMany({
+        where: { origen: 'RESERVA', referenciaId: reservaId },
+      });
+
+    it('**sin la casilla no hay reserva ni cobro, y la hora sigue libre** (CO5)', async () => {
+      const cobros = await prisma.transaccion.count();
+      const respuesta = await reservarYPagar({ aceptaPolitica: false });
+
+      expect(await prisma.transaccion.count()).toBe(cobros);
+      expect(respuesta.status).toBe(400);
+      expect(respuesta.body).toMatchObject({
+        message: 'Para seguir, marca la casilla.',
+      });
+      expect(await prisma.reserva.count({ where: { canchaId } })).toBe(0);
+      expect(await bloqueLibre()).toBe(true);
+    });
+
+    it('una pestaña abierta antes del cambio pide recargar', async () => {
+      const respuesta = await reservarYPagar({ versionPolitica: undefined });
+
+      expect(respuesta.status).toBe(400);
+      expect(respuesta.body.motivo).toBe('POLITICA_CAMBIO');
+      expect(await prisma.reserva.count({ where: { canchaId } })).toBe(0);
+    });
+
+    it('**con ella, queda lo que aceptó, con el id de su reserva**', async () => {
+      const { body } = await reservarYPagar();
+
+      expect(await consentimientosDe(body.reservaId)).toMatchObject([
+        {
+          texto: TEXTOS_DE_CONSENTIMIENTO.RESERVA,
+          versionPolitica: VERSION_POLITICA,
+          usuarioId: null,
+        },
+      ]);
+    });
+
+    it('**si no se puede guardar lo que aceptó, no hay reserva**', async () => {
+      const texto = jest.replaceProperty(
+        TEXTOS_DE_CONSENTIMIENTO,
+        'RESERVA',
+        'x'.repeat(501),
+      );
+      try {
+        expect((await reservarYPagar()).status).toBe(500);
+      } finally {
+        texto.restore();
+      }
+
+      expect(await prisma.reserva.count({ where: { canchaId } })).toBe(0);
+      expect(await bloqueLibre()).toBe(true);
+    });
+
+    it('si la hora ya estaba tomada, no queda una aceptación suelta', async () => {
+      await reservarYPagar();
+      const antes = await prisma.consentimiento.count({
+        where: { origen: 'RESERVA' },
+      });
+
+      expect((await reservarYPagar()).status).toBe(409);
+
+      expect(
+        await prisma.consentimiento.count({ where: { origen: 'RESERVA' } }),
+      ).toBe(antes);
+    });
+
+    it('a quien ya aceptó con su cuenta no se le pide, ni se le anota otra', async () => {
+      const email = 'visitante-t428@ejemplo.cl';
+      await prisma.usuario.deleteMany({ where: { email } });
+      const usuario = await prisma.usuario.create({
+        data: {
+          email,
+          nombre: 'Camila',
+          apellido: 'Visitante',
+          consentimientos: {
+            create: {
+              origen: 'REGISTRO',
+              versionPolitica: VERSION_POLITICA,
+              texto: TEXTOS_DE_CONSENTIMIENTO.REGISTRO,
+            },
+          },
+        },
+      });
+      const token = await app.get(SesionService).abrirPara(usuario.id);
+
+      const respuesta = await request(app.getHttpServer())
+        .post('/api/reservas/no-socio')
+        .set('Cookie', `${NOMBRE_COOKIE}=${token}`)
+        .send({ canchaId, inicio: A_LAS_10, ...datosDelVisitante })
+        .expect(201);
+
+      const { reservaId } = respuesta.body as { reservaId: number };
+      expect(await consentimientosDe(reservaId)).toHaveLength(0);
+      await prisma.usuario.delete({ where: { id: usuario.id } });
     });
   });
 

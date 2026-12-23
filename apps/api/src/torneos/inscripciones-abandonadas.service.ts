@@ -8,6 +8,7 @@ import {
   MedioPagoInscripcion,
   type Prisma,
 } from '../generated/prisma/client';
+import { borrarAceptacionDeInscripciones } from '../identidad/politica';
 import { limiteDeExpiracion } from '../pagos/expiracion';
 import { ExpiracionService } from '../pagos/expiracion.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -102,8 +103,14 @@ export class InscripcionesAbandonadas {
     if (sueltas.length === 0) return 0;
 
     // Las franjas horarias se van con ella por el `onDelete: Cascade` de la relación.
-    const { count } = await this.prisma.inscripcionTorneo.deleteMany({
-      where: { id: { in: sueltas.map((una) => una.id) } },
+    const ids = sueltas.map((una) => una.id);
+    const count = await this.prisma.$transaction(async (tx) => {
+      const borradas = await tx.inscripcionTorneo.deleteMany({
+        where: { id: { in: ids } },
+      });
+      await borrarAceptacionDeInscripciones(tx, ids);
+
+      return borradas.count;
     });
 
     if (count > 0) {
@@ -197,15 +204,23 @@ export class InscripcionesAbandonadas {
     });
     if (!suya) return false;
 
-    const { count } = await this.prisma.inscripcionTorneo.deleteMany({
-      where: {
-        id: inscripcionId,
-        // Solo las de adentro: la oferta de la lista de espera no se borra por volver atrás o
-        // anular, la gobierna su plazo (T332, LE5).
-        estado: EstadoInscripcionTorneo.INSCRITA,
-        medioPago: MedioPagoInscripcion.WEBPAY,
-        estadoPago: EstadoPagoInscripcion.PENDIENTE,
-      },
+    const count = await this.prisma.$transaction(async (tx) => {
+      const borradas = await tx.inscripcionTorneo.deleteMany({
+        where: {
+          id: inscripcionId,
+          // Solo las de adentro: la oferta de la lista de espera no se borra por volver atrás o
+          // anular, la gobierna su plazo (T332, LE5).
+          estado: EstadoInscripcionTorneo.INSCRITA,
+          medioPago: MedioPagoInscripcion.WEBPAY,
+          estadoPago: EstadoPagoInscripcion.PENDIENTE,
+        },
+      });
+      // Solo si de verdad se borró: la que se alcanzó a pagar conserva lo suyo.
+      if (borradas.count > 0) {
+        await borrarAceptacionDeInscripciones(tx, [inscripcionId]);
+      }
+
+      return borradas.count;
     });
 
     // El lugar que soltó, al primero de la lista de espera (T330).

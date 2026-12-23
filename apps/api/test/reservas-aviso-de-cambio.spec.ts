@@ -15,6 +15,7 @@ import { CorreoSaliente, EnviadorCorreo } from '../src/identidad/correo';
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T109. Cada vez que la reserva de un visitante cambia de hora, cancha o duración, sale un
@@ -115,6 +116,7 @@ describe('El aviso de cambio de la reserva de un visitante', () => {
     await request(servidor())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `jefa${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Jefa',

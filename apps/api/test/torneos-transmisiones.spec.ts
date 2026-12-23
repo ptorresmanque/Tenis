@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
 import { Superficie } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T68: la transmisión en vivo, vista dentro del sitio.
@@ -164,6 +165,7 @@ describe('Transmisiones del torneo', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `jefa${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Jefa',

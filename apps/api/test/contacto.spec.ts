@@ -4,7 +4,13 @@ import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
 import { IntentosFallidos } from '../src/identidad/intentos';
+import {
+  registrarConsentimiento,
+  TEXTOS_DE_CONSENTIMIENTO,
+  VERSION_POLITICA,
+} from '../src/identidad/politica';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T38: quién quiere asociarse, y el resto de los que escriben al club.
@@ -34,6 +40,8 @@ describe('POST /api/contacto y la bandeja del club', () => {
     email: `ana${DOMINIO}`,
     telefono: '+56911112222',
     mensaje: '¿Cuánto sale la mensualidad?',
+    aceptaPolitica: true,
+    versionPolitica: VERSION_POLITICA,
     ...extra,
   });
 
@@ -41,6 +49,7 @@ describe('POST /api/contacto y la bandeja del club', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,
@@ -89,7 +98,22 @@ describe('POST /api/contacto y la bandeja del club', () => {
     envios = app.get(IntentosFallidos);
   });
 
+  /** Los consentimientos de consultas sin cuenta no caen solos: `referenciaId` no es una FK. */
+  const borrarConsentimientos = async () => {
+    const consultas = await prisma.solicitudContacto.findMany({
+      where: { email: { endsWith: DOMINIO } },
+      select: { id: true },
+    });
+    await prisma.consentimiento.deleteMany({
+      where: {
+        origen: 'CONTACTO',
+        referenciaId: { in: consultas.map((c) => c.id) },
+      },
+    });
+  };
+
   afterAll(async () => {
+    await borrarConsentimientos();
     await prisma.solicitudContacto.deleteMany({
       where: { email: { endsWith: DOMINIO } },
     });
@@ -110,6 +134,7 @@ describe('POST /api/contacto y la bandeja del club', () => {
       envios.perdonar(`contacto|${ip}`);
     }
 
+    await borrarConsentimientos();
     await prisma.solicitudContacto.deleteMany({
       where: { email: { endsWith: DOMINIO } },
     });
@@ -140,6 +165,104 @@ describe('POST /api/contacto y la bandeja del club', () => {
       tipo: 'SOCIO',
       nombre: 'Ana Interesada',
       estado: 'NUEVA',
+    });
+  });
+
+  describe('el consentimiento (T424)', () => {
+    // La socia, como una cuenta de antes de T425: creada sin aceptar nada.
+    beforeEach(() =>
+      prisma.consentimiento.deleteMany({
+        where: { usuario: { email: `socia${DOMINIO}` } },
+      }),
+    );
+
+    /** La socia acepta la política la próxima vez que entra (T426). */
+    const laSociaAcepto = async () => {
+      const { id } = await prisma.usuario.findUniqueOrThrow({
+        where: { email: `socia${DOMINIO}` },
+      });
+      await registrarConsentimiento(prisma, {
+        origen: 'CUENTA',
+        usuarioId: id,
+      });
+      return id;
+    };
+
+    const enviar = (extra: Record<string, unknown>, cookie?: string) => {
+      const pedido = request(app.getHttpServer()).post('/api/contacto');
+      if (cookie) void pedido.set('Cookie', cookie);
+      return pedido.send(unaSolicitud(extra));
+    };
+
+    const sinCasilla = {
+      aceptaPolitica: undefined,
+      versionPolitica: undefined,
+    };
+
+    const deLaConsulta = (id: number) =>
+      prisma.consentimiento.findMany({
+        where: { origen: 'CONTACTO', referenciaId: id },
+      });
+
+    it('**sin la casilla responde 400 y no guarda la consulta** (CO5)', async () => {
+      await enviar({ aceptaPolitica: false }).expect(400);
+
+      expect(await bandeja()).toHaveLength(0);
+    });
+
+    it('un formulario abierto antes del cambio recibe 400, para que recargue', async () => {
+      const respuesta = await enviar(sinCasilla).expect(400);
+
+      expect(respuesta.body).toMatchObject({ motivo: 'POLITICA_CAMBIO' });
+      expect(await bandeja()).toHaveLength(0);
+    });
+
+    it('con la casilla, queda lo aceptado junto a la consulta', async () => {
+      const respuesta = await enviar({}).expect(201);
+
+      expect(
+        await deLaConsulta((respuesta.body as { id: number }).id),
+      ).toMatchObject([
+        {
+          texto: TEXTOS_DE_CONSENTIMIENTO.CONTACTO,
+          versionPolitica: VERSION_POLITICA,
+          usuarioId: null,
+        },
+      ]);
+    });
+
+    it('a quien ya aceptó con su cuenta no se le pregunta, ni se le anota otra vez', async () => {
+      await laSociaAcepto();
+
+      const respuesta = await enviar(sinCasilla, cookieSocio).expect(201);
+
+      expect(await deLaConsulta((respuesta.body as { id: number }).id)).toEqual(
+        [],
+      );
+    });
+
+    it('la cuenta que no aceptó la versión vigente sí tiene que marcarla', async () => {
+      await enviar({ aceptaPolitica: false }, cookieSocio).expect(400);
+    });
+
+    it('aceptar un contacto no vale como aceptar la política de la cuenta', async () => {
+      // La casilla del contacto no dice que es mayor de 18 ni cubre el resto del sitio.
+      await enviar({}, cookieSocio).expect(201);
+
+      await enviar({ aceptaPolitica: false }, cookieSocio).expect(400);
+    });
+
+    it('`GET /api/yo` dice si a la cuenta le falta aceptar', async () => {
+      const yo = async () =>
+        (
+          await request(app.getHttpServer())
+            .get('/api/yo')
+            .set('Cookie', cookieSocio)
+        ).body as { debeAceptarPolitica: boolean };
+
+      expect((await yo()).debeAceptarPolitica).toBe(true);
+      await laSociaAcepto();
+      expect((await yo()).debeAceptarPolitica).toBe(false);
     });
   });
 

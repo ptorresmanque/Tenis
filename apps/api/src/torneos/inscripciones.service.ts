@@ -13,6 +13,10 @@ import {
   MedioPagoInscripcion,
   type Prisma,
 } from '../generated/prisma/client';
+import {
+  type AceptacionNueva,
+  registrarConsentimiento,
+} from '../identidad/politica';
 import { esViolacionDeUnicidad } from '../prisma/errores';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
@@ -185,6 +189,7 @@ export class InscripcionesATorneo {
       comprobanteRuta = null,
       medioPago = null,
       exigirMedioSiEntra = false,
+      aceptacion = null,
       email,
     }: {
       restricciones?: Franja[];
@@ -192,6 +197,8 @@ export class InscripcionesATorneo {
       medioPago?: MedioPago | null;
       /** No eligió cómo pagar porque vio la categoría llena: sin lugar, va a la lista de espera. */
       exigirMedioSiEntra?: boolean;
+      /** La casilla que marcó quien se inscribe solo. Al que anota el panel no se le inventa. */
+      aceptacion?: AceptacionNueva | null;
       email: string | null;
     },
   ): Promise<{
@@ -257,7 +264,7 @@ export class InscripcionesATorneo {
       }
 
       try {
-        return await tx.inscripcionTorneo.create({
+        const inscripcion = await tx.inscripcionTorneo.create({
           data: {
             torneoId: cuadro.torneoId,
             torneoCategoriaId,
@@ -293,6 +300,16 @@ export class InscripcionesATorneo {
           },
           select: { id: true, estado: true, estadoPago: true, token: true },
         });
+
+        if (aceptacion) {
+          await registrarConsentimiento(tx, {
+            ...aceptacion,
+            origen: 'TORNEO',
+            referenciaId: inscripcion.id,
+          });
+        }
+
+        return inscripcion;
       } catch (falla) {
         // **El único `(torneoId, jugadorActivo)` es la última palabra, y hay una
         // carrera que solo él ataja.** El cerrojo es sobre el cuadro —serializar por
@@ -330,12 +347,14 @@ export class InscripcionesATorneo {
   async inscribirDesdeLaCalle(
     torneoId: number,
     datos: InscripcionPublica,
+    aceptacion: AceptacionNueva,
     comprobante?: Buffer,
   ): Promise<InscripcionHecha> {
     return this.inscribirConPago(
       torneoId,
       datos,
       (tx) => this.jugadores.porTelefono(tx, datos),
+      aceptacion,
       comprobante,
     );
   }
@@ -350,7 +369,7 @@ export class InscripcionesATorneo {
    */
   async inscribirAlSocio(
     torneoId: number,
-    socio: { socioId: number; email: string },
+    socio: { socioId: number; email: string; usuarioId: number },
     datos: InscripcionDeSocio,
     comprobante?: Buffer,
   ): Promise<InscripcionHecha> {
@@ -358,6 +377,7 @@ export class InscripcionesATorneo {
       torneoId,
       { ...datos, email: socio.email },
       (tx) => this.jugadores.deSocio(socio.socioId, tx),
+      { usuarioId: socio.usuarioId },
       comprobante,
     );
   }
@@ -374,6 +394,7 @@ export class InscripcionesATorneo {
     resolverJugador: (
       tx: Prisma.TransactionClient,
     ) => Promise<{ id: number; nombre: string; apellido: string }>,
+    aceptacion: AceptacionNueva,
     comprobante?: Buffer,
   ): Promise<InscripcionHecha> {
     const cuadro = await this.prisma.torneoCategoria.findUnique({
@@ -425,6 +446,7 @@ export class InscripcionesATorneo {
         // está completa, así que no hay cupo que soltarle después.
         medioPago: cobra ? datos.medioPago : null,
         exigirMedioSiEntra: cobra && datos.medioPago === null,
+        aceptacion,
         email: datos.email,
       },
     ).catch(async (falla: unknown) => {

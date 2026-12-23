@@ -7,7 +7,12 @@ import { sembrarCategoriasDeJuego } from '../src/arranque';
 import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoTorneo } from '../src/generated/prisma/client';
 import { FALLOS_TOLERADOS, IntentosFallidos } from '../src/identidad/intentos';
+import {
+  TEXTOS_DE_CONSENTIMIENTO,
+  VERSION_POLITICA,
+} from '../src/identidad/politica';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T64: el jugador se inscribe solo, desde la calle y sin cuenta.
@@ -57,6 +62,7 @@ describe('POST /api/torneos/:id/inscripcion', () => {
 
   /** Los datos válidos, para que cada test cambie solo lo que está probando. */
   const validos = (extra: Record<string, unknown> = {}) => ({
+    ...CASILLA_MARCADA,
     nombre: 'Rodrigo',
     apellido: APELLIDO,
     telefono: `+56 9 8${Math.floor(Math.random() * 10_000_000)
@@ -132,6 +138,7 @@ describe('POST /api/torneos/:id/inscripcion', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `jefa${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Jefa',
@@ -637,6 +644,8 @@ describe('POST /api/torneos/:id/inscripcion', () => {
 
     it('**un cuerpo vacío, y sin reventar**', async () => {
       // Llega de la calle: puede ser cualquier cosa, incluida nada.
+      await inscribirse({ ...CASILLA_MARCADA }).expect(400);
+      // Sin la casilla ni su versión, el formulario es de antes: se pide recargar (T429).
       await inscribirse({}).expect(400);
     });
   });
@@ -665,5 +674,87 @@ describe('POST /api/torneos/:id/inscripcion', () => {
 
     const respuesta = await inscribirse(validos());
     expect(respuesta.status).toBe(429);
+  });
+
+  describe('la casilla del consentimiento (T429)', () => {
+    const consentimientos = (referenciaId: number) =>
+      prisma.consentimiento.findMany({
+        where: { origen: 'TORNEO', referenciaId },
+      });
+
+    it.each([
+      ['sin marcarla', { aceptaPolitica: false }, 400],
+      ['con otra versión', { versionPolitica: '1.4' }, 409],
+      ['desde una pestaña de antes', { versionPolitica: undefined }, 400],
+    ])(
+      '**%s no hay inscripción ni jugador** (CO5)',
+      async (_, extra, estado) => {
+        await inscribirse(validos(extra)).expect(estado);
+
+        expect(
+          await prisma.inscripcionTorneo.count({ where: { torneoId } }),
+        ).toBe(0);
+        expect(
+          await prisma.jugador.count({ where: { apellido: APELLIDO } }),
+        ).toBe(0);
+      },
+    );
+
+    it('**con ella, queda lo que aceptó, con el id de su inscripción**', async () => {
+      const { id } = (await inscribirse(validos()).expect(201)).body as {
+        id: number;
+      };
+
+      expect(await consentimientos(id)).toMatchObject([
+        {
+          texto: TEXTOS_DE_CONSENTIMIENTO.TORNEO,
+          versionPolitica: VERSION_POLITICA,
+          usuarioId: null,
+        },
+      ]);
+    });
+
+    it('con sesión, queda a nombre de la cuenta', async () => {
+      const { id } = (
+        await inscribirse(validos()).set('Cookie', cookieAdmin).expect(201)
+      ).body as { id: number };
+      const jefa = await prisma.usuario.findUniqueOrThrow({
+        where: { email: `jefa${DOMINIO}` },
+      });
+
+      expect(await consentimientos(id)).toMatchObject([{ usuarioId: jefa.id }]);
+    });
+
+    it('quien queda en la lista de espera también aceptó', async () => {
+      // La 4ª de este torneo tiene cupo para dos.
+      await inscribirse(validos()).expect(201);
+      await inscribirse(validos()).expect(201);
+      const tercera = (await inscribirse(validos()).expect(201)).body as {
+        id: number;
+        estado: string;
+      };
+
+      expect(tercera.estado).toBe('LISTA_ESPERA');
+      expect(await consentimientos(tercera.id)).toHaveLength(1);
+    });
+
+    it('la que agrega el administrador no la pide ni la inventa (CO6)', async () => {
+      const cuadro = await prisma.torneoCategoria.findFirstOrThrow({
+        where: { torneoId, categoriaJuegoId: honorId },
+      });
+      const jugador = await prisma.jugador.create({
+        data: { nombre: 'Anotado', apellido: APELLIDO },
+      });
+
+      const { id } = (
+        await request(app.getHttpServer())
+          .post(`/api/admin/cuadros/${cuadro.id}/inscripciones`)
+          .set('Cookie', cookieAdmin)
+          .send({ jugadorId: jugador.id })
+          .expect(201)
+      ).body as { id: number };
+
+      expect(await consentimientos(id)).toHaveLength(0);
+    });
   });
 });

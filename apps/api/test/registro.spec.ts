@@ -6,7 +6,12 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { CorreoSaliente, EnviadorCorreo } from '../src/identidad/correo';
 import { IntentosFallidos } from '../src/identidad/intentos';
+import {
+  TEXTOS_DE_CONSENTIMIENTO,
+  VERSION_POLITICA,
+} from '../src/identidad/politica';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T5. El registro es la primera puerta abierta al mundo: valida en el borde, no
@@ -39,6 +44,7 @@ describe('Registro con email y contraseña', () => {
     nombre: 'Sofía',
     apellido: 'Contreras',
     telefono: '+56966666666',
+    ...CASILLA_MARCADA,
   };
 
   beforeAll(async () => {
@@ -169,6 +175,81 @@ describe('Registro con email y contraseña', () => {
 
     it('rechaza un cuerpo sin los campos obligatorios', async () => {
       await registrar({}).expect(400);
+    });
+  });
+
+  describe('el consentimiento (T425)', () => {
+    it('**sin la casilla responde 400 y no crea la cuenta** (CO1)', async () => {
+      await registrar({ ...cuerpoValido, aceptaPolitica: false }).expect(400);
+
+      expect(await prisma.usuario.count({ where: { email } })).toBe(0);
+      expect(enviados).toHaveLength(0);
+    });
+
+    it('un formulario abierto antes del cambio recibe 400, para que recargue', async () => {
+      const respuesta = await registrar({
+        ...cuerpoValido,
+        aceptaPolitica: undefined,
+        versionPolitica: undefined,
+      }).expect(400);
+
+      expect(respuesta.body).toMatchObject({ motivo: 'POLITICA_CAMBIO' });
+      expect(await prisma.usuario.count({ where: { email } })).toBe(0);
+    });
+
+    it('**si no se puede guardar lo que aceptó, tampoco queda la cuenta**', async () => {
+      // Más largo que la columna: falla de verdad, en la base.
+      const texto = jest.replaceProperty(
+        TEXTOS_DE_CONSENTIMIENTO,
+        'REGISTRO',
+        'x'.repeat(501),
+      );
+      try {
+        await registrar(cuerpoValido).expect(500);
+      } finally {
+        texto.restore();
+      }
+
+      expect(await prisma.usuario.count({ where: { email } })).toBe(0);
+    });
+
+    it('con la casilla, la cuenta queda con lo que aceptó', async () => {
+      await registrar(cuerpoValido).expect(201);
+
+      const usuario = await prisma.usuario.findUniqueOrThrow({
+        where: { email },
+        include: { consentimientos: true },
+      });
+      expect(usuario.consentimientos).toMatchObject([
+        {
+          origen: 'REGISTRO',
+          texto: TEXTOS_DE_CONSENTIMIENTO.REGISTRO,
+          versionPolitica: VERSION_POLITICA,
+        },
+      ]);
+    });
+
+    it('registrarse con un correo que ya tiene cuenta no le anota nada a esa cuenta', async () => {
+      // Lo marcó quien escribió el correo, que puede no ser su dueño.
+      await registrar(cuerpoValido).expect(201);
+      await registrar(cuerpoValido).expect(201);
+
+      expect(
+        await prisma.consentimiento.count({ where: { usuario: { email } } }),
+      ).toBe(1);
+    });
+
+    it('sin la casilla, un correo con cuenta y uno libre reciben lo mismo (CO2)', async () => {
+      await registrar(cuerpoValido).expect(201);
+      const sinCasilla = { ...cuerpoValido, aceptaPolitica: false };
+
+      const conCuenta = await registrar(sinCasilla).expect(400);
+      const libre = await registrar({
+        ...sinCasilla,
+        email: `libre${DOMINIO}`,
+      }).expect(400);
+
+      expect(conCuenta.body).toEqual(libre.body);
     });
   });
 

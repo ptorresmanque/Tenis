@@ -14,6 +14,7 @@ import {
 import { PrismaService } from '../src/prisma/prisma.service';
 import { EventosDeReserva } from '../src/reservas/eventos';
 import { ReservaRepository } from '../src/reservas/reserva.repository';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T26. El día del club, como lo mira quien atiende el mesón.
@@ -41,6 +42,7 @@ describe('GET /api/admin/reservas', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

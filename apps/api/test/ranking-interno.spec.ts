@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { hoyEnElClub } from '../src/comun/tiempo';
 import { EstadoPartidoInterno } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T56: la tabla interna del club.
@@ -58,6 +59,7 @@ describe('GET /api/ranking/interno', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email,
         contrasena: CONTRASENA,
         nombre: sufijo,

@@ -3,6 +3,7 @@ import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { DuracionMin, GrillaDeCancha } from '../catalogo-canchas/disponibilidad';
+import { Consentimiento } from '../core/consentimiento';
 import { RedireccionAPasarela } from '../core/pagos/ir-a-pagar';
 
 /** Con quién juega el socio: otro socio por su número, o un invitado por su nombre. */
@@ -97,7 +98,7 @@ export class Reservas {
     telefono: string;
     /** Con quién juega: de 1 a 3 nombres escritos (T107). */
     acompanantes: { nombre: string }[];
-  }): Promise<PagoIniciado> {
+  } & Partial<Consentimiento>): Promise<PagoIniciado> {
     return firstValueFrom(
       this.http.post<PagoIniciado>('/api/reservas/no-socio', datos),
     );

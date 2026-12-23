@@ -7,6 +7,7 @@ import { instanteEnElClub } from '../src/comun/tiempo';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
 import { MotivoBloqueo, Superficie } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T67: los partidos se programan en cancha y horario.
@@ -148,6 +149,7 @@ describe('Programación de partidos', () => {
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `jefa${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Jefa',

@@ -1,21 +1,36 @@
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 
 import { hoyEnElClub } from '../comun/tiempo';
 import { PrismaService } from '../prisma/prisma.service';
-import { QuizasYo, SesionOpcional } from './guards';
+import {
+  Autenticado,
+  QuizasYo,
+  SesionOpcional,
+  Yo as QuienMira,
+} from './guards';
+import {
+  aceptarConLaCuenta,
+  aceptoLaPolitica,
+  exigirConsentimiento,
+} from './politica';
 import { diasDeGraciaRestantes } from './usuario-actual';
 // `import type`: con isolatedModules y emitDecoratorMetadata, un tipo que aparece
 // en una firma decorada no puede entrar como import normal.
 import type { UsuarioActual } from './usuario-actual';
 
 /**
- * Lo que responde `GET /api/yo`: el contrato de siempre, más los días de gracia (T381).
+ * Lo que responde `GET /api/yo`: el contrato de siempre, más los días de gracia (T381)
+ * y si le falta aceptar la política (T424).
  *
- * **Los días van acá y no en `UsuarioActual`**, que arma el guard en cada request con
- * sesión: ahí costarían una consulta más por request para un dato que solo lee la SPA al
- * arrancar, para mostrar el aviso de la cuota (SPEC-cuotas.md § Días de gracia).
+ * **Van acá y no en `UsuarioActual`**, que arma el guard en cada request con
+ * sesión: ahí costarían una consulta más por request para datos que solo lee la SPA al
+ * arrancar (SPEC-cuotas.md § Días de gracia).
  */
-export type Yo = UsuarioActual & { diasDeGraciaRestantes: number | null };
+export type Yo = UsuarioActual & {
+  diasDeGraciaRestantes: number | null;
+  /** La cuenta no aceptó la versión vigente de la política (T424). */
+  debeAceptarPolitica: boolean;
+};
 
 @Controller('yo')
 export class YoController {
@@ -43,10 +58,31 @@ export class YoController {
   async yo(@QuizasYo() usuario: UsuarioActual | null): Promise<Yo | null> {
     if (!usuario) return null;
 
+    const [dias, acepto] = await Promise.all([
+      this.diasDeGracia(usuario),
+      aceptoLaPolitica(this.prisma, usuario.id),
+    ]);
+
     return {
       ...usuario,
-      diasDeGraciaRestantes: await this.diasDeGracia(usuario),
+      diasDeGraciaRestantes: dias,
+      debeAceptarPolitica: !acepto,
     };
+  }
+
+  /**
+   * La cuenta que ya existía acepta la política (T426). Quien la acaba de crear ya lo hizo
+   * en el registro. Aceptar de nuevo la misma versión responde igual y no anota otra fila.
+   */
+  @Post('consentimiento')
+  @Autenticado()
+  @HttpCode(204)
+  async aceptarPolitica(
+    @Body() cuerpo: unknown,
+    @QuienMira() usuario: UsuarioActual,
+  ): Promise<void> {
+    exigirConsentimiento(cuerpo);
+    await this.prisma.$transaction((tx) => aceptarConLaCuenta(tx, usuario.id));
   }
 
   /**

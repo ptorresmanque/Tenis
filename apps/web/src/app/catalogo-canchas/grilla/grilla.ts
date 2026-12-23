@@ -729,7 +729,24 @@ export class Grilla {
   };
 
   protected reservar(): void {
-    this.reservando.set(this.elegido());
+    const eleccion = this.elegido();
+
+    // A quien le falta aceptar la política, antes (T426). Vuelve con la misma hora marcada: la
+    // dirección es la que usa la portada (T266).
+    if (eleccion && this.auth.usuario()?.debeAceptarPolitica) {
+      const consulta = new URLSearchParams({
+        fecha: this.fecha(),
+        cancha: String(eleccion.cancha.id),
+        inicio: this.hora(eleccion.bloque.inicio),
+        ...(this.duracion() === 90 ? { duracion: '90' } : {}),
+      });
+      void this.router.navigate(['/aceptar-politica'], {
+        queryParams: { volver: `/disponibilidad?${consulta}` },
+      });
+      return;
+    }
+
+    this.reservando.set(eleccion);
   }
 
   /** El caso reportable de ese bloque, si el servidor lo listó. */

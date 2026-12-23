@@ -12,6 +12,7 @@ import {
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ReservaDelAdminService } from '../src/reservas/reserva-del-admin.service';
 import { ReservasService } from '../src/reservas/reservas.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T6.3: la hora que toma el club por teléfono o en el mesón.
@@ -47,6 +48,7 @@ describe('POST /api/admin/reservas y GET /api/admin/reservas/cupo/:socioId', () 
     await request(app.getHttpServer())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,

@@ -7,6 +7,7 @@ import { sembrarCategoriasDeJuego } from '../src/arranque';
 import { Superficie } from '../src/generated/prisma/client';
 import { CorreoSaliente, EnviadorCorreo } from '../src/identidad/correo';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T133: los dos jugadores de un partido se enteran cuando el club lo programa, le cambia
@@ -136,6 +137,7 @@ describe('Los correos de la programación de un partido', () => {
     await request(servidor())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `jefa${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: 'Jefa',

@@ -9,6 +9,7 @@ import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
 import { Auth, UsuarioActual } from '../../core/auth/auth';
+import { CONSENTIMIENTO, TEXTOS_DE_CONSENTIMIENTO } from '../../core/consentimiento';
 import { elegidoEn, elegir, opcionesDe, textosDe } from '../../testing/elegir';
 import { CategoriaPublica, Torneos } from '../torneos.service';
 import { InscripcionATorneo } from './inscripcion';
@@ -140,8 +141,11 @@ describe('InscripcionATorneo', () => {
     return archivo;
   };
 
-  /** Como una persona (T317): «Siguiente» hasta el último paso, y ahí el envío. */
-  const enviar = async () => {
+  const casilla = () => elemento().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+
+  /** Como una persona (T317): «Siguiente» hasta el último paso, la casilla (T429) y el envío. */
+  const enviar = async ({ marcando = true } = {}) => {
+    if (marcando && !casilla().checked) casilla().click();
     for (const siguiente of Array.from(
       elemento().querySelectorAll<HTMLButtonElement>('button[matStepperNext]'),
     )) {
@@ -232,13 +236,31 @@ describe('InscripcionATorneo', () => {
     expect(texto()).toContain('no se publica');
   });
 
-  it('**avisa qué se publica antes de inscribirse**, porque inscribirse es consentirlo', () => {
-    // Decidido por el club el 2026-10-07: quien juega acepta que se publiquen su
-    // nombre, sus resultados, las fotos y las transmisiones. Eso vale solo si se
-    // lo dijeron antes de apretar el botón.
-    expect(texto()).toMatch(/se publican tu nombre, tus resultados, las fotos y las transmisiones/i);
-    // En otra pestaña: en esta, se perdería lo que la persona ya escribió.
-    expect(elemento().querySelector('form a[href="/privacidad"]')?.getAttribute('target')).toBe('_blank');
+  describe('la casilla del consentimiento (T429)', () => {
+    it('**nace sin marcar y dice qué se publica**, y que se puede retirar', () => {
+      expect(casilla().checked).toBe(false);
+      expect(casilla().labels?.[0].textContent?.trim()).toBe(TEXTOS_DE_CONSENTIMIENTO.TORNEO);
+      expect(texto()).toContain('Puedes retirar este consentimiento cuando quieras.');
+    });
+
+    it('**sin marcarla no se manda nada**: dice qué falta y le da el foco', async () => {
+      document.body.appendChild(fixture.nativeElement);
+      await escribir(completo);
+      await enviar({ marcando: false });
+
+      expect(api.inscribirseEnTorneo).not.toHaveBeenCalled();
+      expect(texto()).toContain('Para seguir, marca la casilla.');
+      expect(document.activeElement).toBe(casilla());
+    });
+
+    it('después de inscribirse vuelve a quedar sin marcar: el siguiente puede ser otra persona', async () => {
+      await escribir(completo);
+      await enviar();
+
+      expect(api.inscribirseEnTorneo).toHaveBeenCalledOnce();
+      expect(casilla().checked).toBe(false);
+      expect(texto()).not.toContain('Para seguir, marca la casilla.');
+    });
   });
 
   it('manda los datos con los espacios recortados', async () => {
@@ -259,6 +281,7 @@ describe('InscripcionATorneo', () => {
         medioPago: '',
         // Sin franjas: casi nadie tiene restricciones, y vacío es una respuesta válida.
         restricciones: [],
+        ...CONSENTIMIENTO,
       },
       undefined,
     );
@@ -788,7 +811,7 @@ describe('InscripcionATorneo', () => {
       expect(api.inscribirseEnTorneo).not.toHaveBeenCalled();
       expect(api.inscribirseComoSocio).toHaveBeenCalledWith(
         5,
-        { categoriaJuegoId: 20, medioPago: '', restricciones: [] },
+        { categoriaJuegoId: 20, medioPago: '', restricciones: [], ...CONSENTIMIENTO },
         undefined,
       );
     });

@@ -19,6 +19,7 @@ import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { PasarelaPago } from '../src/pagos/pasarela.port';
 import { Inscripciones } from '../src/clases/inscripciones.service';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T113. POST /api/admin/clases/series/simulacion: lo que una serie generaría, fecha por
@@ -91,6 +92,7 @@ describe('POST /api/admin/clases/series/simulacion', () => {
     await request(servidor())
       .post('/api/auth/registro')
       .send({
+        ...CASILLA_MARCADA,
         email: `${sufijo}${DOMINIO}`,
         contrasena: CONTRASENA,
         nombre: `Persona ${sufijo}`,
@@ -341,6 +343,7 @@ describe('POST /api/admin/clases/series/simulacion', () => {
       const inicio = await request(servidor())
         .post('/api/reservas/no-socio')
         .send({
+          ...CASILLA_MARCADA,
           canchaId,
           inicio: instanteEnElClub(fecha, '19:00').toISOString(),
           nombre: 'Visitante Desplazado',

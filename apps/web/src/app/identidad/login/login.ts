@@ -7,6 +7,7 @@ import { MatInput } from '@angular/material/input';
 
 import { errorDelCampo, proveerCampos } from '../../ui/campos';
 import { Auth } from '../../core/auth/auth';
+import { rutaDeVuelta } from '../../core/auth/ruta-de-vuelta';
 import { Aviso } from '../../ui/aviso';
 
 /** Motivos con los que la API devuelve a esta pantalla tras un intento con Google. */
@@ -20,17 +21,6 @@ const RECHAZOS: Record<string, string> = {
     'El ingreso con Google todavía no está configurado en este servidor. ' +
     'Entra con tu correo y contraseña.',
 };
-
-/**
- * A dónde ir después de entrar: la pantalla que se pidió sin sesión, que `conPanel` y
- * `conSesion` dejan en `?volver=`. El parámetro lo puede escribir cualquiera en un enlace. `navigateByUrl`
- * ya no sale del sitio (con `//otro.cl` termina en `/otro.cl`), así que esto es la
- * segunda barrera: solo rutas que empiezan con una `/`, sin `//` ni `/\`, que el
- * navegador leería como otro dominio si la vuelta algún día sale del router.
- */
-function rutaDeVuelta(volver: string | null): string {
-  return volver && /^\/(?![/\\])/.test(volver) ? volver : '/';
-}
 
 @Component({
   selector: 'app-login',

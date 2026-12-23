@@ -1,7 +1,6 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { MatButton } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -9,8 +8,10 @@ import { MatInput } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
 
 import { errorDelCampo, proveerCampos } from '../../ui/campos';
+import { CONSENTIMIENTO } from '../../core/consentimiento';
 import { mensajeDelServidor } from '../../core/errores';
 import { Aviso } from '../../ui/aviso';
+import { CasillaDeConsentimiento } from '../../ui/casilla-de-consentimiento';
 import { TelefonoDirective } from '../../ui/telefono';
 
 interface RespuestaRegistro {
@@ -33,8 +34,8 @@ interface CampoDelFormulario {
     MatInput,
     MatButton,
     ReactiveFormsModule,
-    RouterLink,
     Aviso,
+    CasillaDeConsentimiento,
     TelefonoDirective,
   ],
   providers: [proveerCampos()],
@@ -84,14 +85,11 @@ interface CampoDelFormulario {
           </mat-form-field>
         }
 
+        <app-casilla-de-consentimiento lugar="REGISTRO" />
+
         @if (error(); as motivo) {
           <app-aviso variante="error">{{ motivo }}</app-aviso>
         }
-
-        <p class="text-sm text-muted-foreground">
-          Las cuentas son para mayores de 18 años. Lee cómo cuidamos tus datos en la
-          <a routerLink="/privacidad" target="_blank" class="underline">política de privacidad</a>.
-        </p>
 
         <button
           matButton="filled"
@@ -109,6 +107,7 @@ export class Registro {
   protected readonly errorDelCampo = errorDelCampo;
 
   private readonly http = inject(HttpClient);
+  private readonly casilla = viewChild.required(CasillaDeConsentimiento);
 
   protected readonly formulario = inject(FormBuilder).nonNullable.group({
     nombre: ['', Validators.required],
@@ -151,15 +150,17 @@ export class Registro {
   protected readonly error = signal<string | null>(null);
 
   protected async registrar(): Promise<void> {
-    this.enviando.set(true);
     this.error.set(null);
+    if (!this.casilla().exigir()) return;
+
+    this.enviando.set(true);
 
     try {
       const respuesta = await firstValueFrom(
-        this.http.post<RespuestaRegistro>(
-          '/api/auth/registro',
-          this.formulario.getRawValue(),
-        ),
+        this.http.post<RespuestaRegistro>('/api/auth/registro', {
+          ...this.formulario.getRawValue(),
+          ...CONSENTIMIENTO,
+        }),
       );
       this.enviado.set(respuesta.mensaje);
     } catch (falla: unknown) {
@@ -167,7 +168,8 @@ export class Registro {
         mensajeDelServidor(
           falla,
           'No pudimos crear la cuenta. Prueba de nuevo en un momento.',
-          [400],
+          // 409: la política cambió con la pestaña abierta, y hay que recargar (T425).
+          [400, 409],
         ),
       );
     } finally {

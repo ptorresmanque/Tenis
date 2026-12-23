@@ -13,6 +13,7 @@ import {
   Superficie,
 } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CASILLA_MARCADA } from './casilla';
 
 /**
  * T59: los dos reportes que faltaban y la salida que el club va a usar de verdad.
@@ -42,7 +43,13 @@ describe('Reportes: no uso, padrón y CSV', () => {
 
     await request(app.getHttpServer())
       .post('/api/auth/registro')
-      .send({ email, contrasena: CONTRASENA, nombre: sufijo, apellido: MARCA })
+      .send({
+        ...CASILLA_MARCADA,
+        email,
+        contrasena: CONTRASENA,
+        nombre: sufijo,
+        apellido: MARCA,
+      })
       .expect(201);
 
     const usuario = await prisma.usuario.update({

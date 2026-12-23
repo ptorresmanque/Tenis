@@ -27,6 +27,8 @@ import { MatInput } from '@angular/material/input';
 
 import { errorDelCampo, proveerCampos } from '../ui/campos';
 import { Auth } from '../core/auth/auth';
+import { FALTA_LA_CASILLA, pideLaCasilla } from '../core/errores';
+import { CONSENTIMIENTO } from '../core/consentimiento';
 import { irAPagar } from '../core/pagos/ir-a-pagar';
 import { BloqueDisponible, Cancha } from '../catalogo-canchas/disponibilidad';
 import { enPesos, horaEnElClub, minutosDe } from '../catalogo-canchas/reloj-del-club';
@@ -35,6 +37,7 @@ import {
   mensajeDeRechazo,
   Reservas,
 } from './reservas.service';
+import { CasillaDeConsentimiento } from '../ui/casilla-de-consentimiento';
 import { dialogoSegun } from '../ui/dialogo';
 import { TelefonoDirective } from '../ui/telefono';
 import { CampoDeAcompanantes } from './campo-de-acompanantes';
@@ -50,6 +53,7 @@ import { CampoDeAcompanantes } from './campo-de-acompanantes';
   selector: 'app-reservar',
   imports: [
     CampoDeAcompanantes,
+    CasillaDeConsentimiento,
     MatDialogModule,
     MatFormFieldModule,
     MatInput,
@@ -160,6 +164,10 @@ import { CampoDeAcompanantes } from './campo-de-acompanantes';
               }
             </fieldset>
 
+            @if (pideConsentimiento()) {
+              <app-casilla-de-consentimiento lugar="RESERVA" />
+            }
+
             @if (error()) {
               <!-- El mensaje del servidor tal cual: ya viene escrito para la persona,
                    con el límite y cuándo se renueva. -->
@@ -228,6 +236,12 @@ export class Reservar {
 
   protected readonly esSocio = computed(
     () => this.auth.usuario()?.socioId != null,
+  );
+
+  private readonly casilla = viewChild(CasillaDeConsentimiento);
+  /** A quien paga, menos si ya aceptó la versión vigente con su cuenta (T428). */
+  protected readonly pideConsentimiento = computed(
+    () => !this.esSocio() && this.auth.usuario()?.debeAceptarPolitica !== false,
   );
 
   protected readonly acompanantes = signal<AcompananteNuevo[]>([]);
@@ -331,6 +345,9 @@ export class Reservar {
       return;
     }
 
+    const casilla = this.casilla();
+    if (casilla && !casilla.exigir()) return;
+
     this.enviando.set(true);
 
     try {
@@ -353,12 +370,19 @@ export class Reservar {
           acompanantes: this.acompanantes().flatMap(({ nombre }) =>
             nombre ? [{ nombre }] : [],
           ),
+          ...(casilla && CONSENTIMIENTO),
         });
 
         // A la pasarela por POST: Webpay no abre el formulario de pago con un GET.
         irAPagar(pago);
       }
     } catch (falla) {
+      if (!casilla && pideLaCasilla(falla)) {
+        await this.auth.refrescar();
+        this.error.set(FALTA_LA_CASILLA);
+        return;
+      }
+
       this.error.set(mensajeDeRechazo(falla).mensaje);
     } finally {
       this.enviando.set(false);

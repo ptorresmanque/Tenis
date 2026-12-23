@@ -1,5 +1,7 @@
 import { Component } from '@angular/core';
 
+import { CORREO_DE_PRIVACIDAD, VERSION_POLITICA } from '../core/consentimiento';
+
 /** Un momento en que el club recibe datos tuyos, y lo que hace con ellos. */
 interface Tratamiento {
   cuando: string;
@@ -245,9 +247,10 @@ interface Tratamiento {
         </li>
         <li><strong>Bloqueo:</strong> que dejemos de usarlos por un tiempo, sin borrarlos.</li>
         <li>
-          <strong>Retirar tu consentimiento</strong> para la publicación en torneos. Desde ese
-          momento retiramos tus fotos y dejamos de publicar tus transmisiones; los resultados ya
-          publicados se mantienen como parte del registro del torneo.
+          <strong>Retirar tu consentimiento.</strong> Si retiras el de la publicación en torneos,
+          desde ese momento retiramos tus fotos y dejamos de publicar tus transmisiones; los
+          resultados ya publicados se mantienen como parte del registro del torneo. Si retiras el de
+          tu cuenta, la cerramos y eliminamos tus datos, salvo los que la ley nos obliga a guardar.
         </li>
       </ul>
       <p class="mt-3">Además, aunque la ley no nos obliga, puedes pedirnos:</p>
@@ -272,18 +275,29 @@ interface Tratamiento {
       <h2 class="titular mt-10 text-3xl sm:text-4xl">9. Cambios a esta política</h2>
       <p class="mt-3">
         Si cambiamos esta política, publicaremos la nueva versión aquí con su fecha. Si el cambio es
-        importante, además te avisaremos por correo.
+        importante, además te avisaremos por correo. Si tienes cuenta, te pediremos que aceptes la
+        nueva versión antes de seguir usándola.
       </p>
     </article>
   `,
 })
 export class Privacidad {
-  /** Cambiar el texto es subir la versión y la fecha. */
-  protected readonly version = '1.4';
-  protected readonly vigenteDesde = '1 de diciembre de 2026';
-  protected readonly correo = 'contacto@fedal.cl';
+  /** Cambiar el texto es subir la versión, acá y en la API, y la fecha. */
+  protected readonly version = VERSION_POLITICA;
+  protected readonly vigenteDesde = '22 de diciembre de 2026';
+  protected readonly correo = CORREO_DE_PRIVACIDAD;
 
   protected readonly tratamientos: Tratamiento[] = [
+    {
+      cuando: 'Aceptas esta política',
+      datos:
+        'Qué aceptaste, con las palabras exactas de la casilla; la versión de esta política, y ' +
+        'el día y la hora. Junto con eso no guardamos tu dirección IP ni qué navegador usas.',
+      paraQue:
+        'Tener constancia de que nos diste tu consentimiento cuando creas tu cuenta o entras a ' +
+        'una que ya tenías, reservas sin ser socio, te inscribes en un torneo o nos escribes.',
+      base: 'La Ley 19.628 (artículo 4), que pide que tu consentimiento conste por escrito.',
+    },
     {
       cuando: 'Creas tu cuenta',
       datos:
@@ -355,7 +369,7 @@ export class Privacidad {
         'ranking, las fotos y las transmisiones.',
       base:
         'Contrato (la inscripción) y tu consentimiento para la publicación, que das al ' +
-        'inscribirte. El formulario de inscripción te lo informa.',
+        'inscribirte, marcando la casilla del formulario.',
     },
     {
       cuando: 'Juegas partidos internos con otros socios',
@@ -399,6 +413,10 @@ export class Privacidad {
       '1 año desde la reserva. El registro del pago se guarda los 6 años.',
     ],
     ['Mensajes del formulario de contacto', '1 año desde que te respondemos.'],
+    [
+      'Registro de lo que aceptaste',
+      'El mismo tiempo que lo que aceptaste: tu cuenta, tu reserva, tu inscripción o tu mensaje.',
+    ],
     ['Resultados y ranking de torneos', 'Mientras exista el historial deportivo del club.'],
     [
       'Partidos internos y ranking interno',

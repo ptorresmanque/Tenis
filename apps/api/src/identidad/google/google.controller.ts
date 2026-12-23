@@ -1,8 +1,21 @@
 import { createHash } from 'node:crypto';
 
-import { Controller, Get, Logger, Query, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Logger,
+  Post,
+  Query,
+  Req,
+  Res,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
 
+import { web } from '../../comun/urls';
+import { exigirConsentimiento, VERSION_POLITICA } from '../politica';
 import { atributosDeCookie, ponerCookieDeSesion } from '../sesion/cookie';
 import { nuevoToken } from '../token';
 import { GoogleService, MotivoDeRechazo } from './google.service';
@@ -23,24 +36,25 @@ function atributosDelFlujo() {
 }
 
 function paginaDeIngreso(motivo?: MotivoDeRechazo): string {
-  const web = process.env.WEB_ORIGIN ?? 'http://localhost:4200';
-
-  return motivo ? `${web}/entrar?error=${motivo}` : `${web}/`;
+  return motivo ? `${web()}/entrar?error=${motivo}` : `${web()}/`;
 }
 
+/** `state.verificador`, y `.versión` si antes aceptó la política (T427). */
 function leerFlujo(
   req: Request,
-): { state: string; verificador: string } | null {
+): { state: string; verificador: string; acepto: boolean } | null {
   const bruto = (req.headers.cookie ?? '')
     .split(';')
     .map((parte) => parte.trim())
     .find((parte) => parte.startsWith(`${COOKIE_FLUJO}=`));
 
-  const [state, verificador] = (
+  const [state, verificador, ...version] = (
     bruto?.slice(COOKIE_FLUJO.length + 1) ?? ''
   ).split('.');
 
-  return state && verificador ? { state, verificador } : null;
+  return state && verificador
+    ? { state, verificador, acepto: version.join('.') === VERSION_POLITICA }
+    : null;
 }
 
 @Controller('auth/google')
@@ -61,6 +75,34 @@ export class GoogleController {
       return;
     }
 
+    res.redirect(this.irAGoogle(res));
+  }
+
+  /**
+   * La casilla marcada en `/aceptar-politica?con=google` (T427): repite el paso por
+   * Google con la aceptación en la cookie del flujo, y a la vuelta se crea la cuenta.
+   *
+   * **Es un POST** para que un enlace no acepte por nadie, y responde la dirección en vez
+   * de redirigir porque la pide `fetch`, que no puede llevar a la persona a Google.
+   */
+  @Post()
+  @HttpCode(200)
+  aceptarYEmpezar(
+    @Body() cuerpo: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ): { url: string } {
+    exigirConsentimiento(cuerpo);
+    if (!this.proveedor.configurado()) {
+      throw new ServiceUnavailableException(
+        'El ingreso con Google no está disponible. Crea tu cuenta con correo y contraseña.',
+      );
+    }
+
+    return { url: this.irAGoogle(res, VERSION_POLITICA) };
+  }
+
+  /** Deja la cookie del flujo y devuelve a dónde ir. */
+  private irAGoogle(res: Response, versionAceptada?: string): string {
     const state = nuevoToken();
     const verificador = nuevoToken();
 
@@ -70,12 +112,13 @@ export class GoogleController {
       .update(verificador)
       .digest('base64url');
 
-    res.cookie(COOKIE_FLUJO, `${state}.${verificador}`, {
+    const flujo = [state, verificador, versionAceptada].filter(Boolean);
+    res.cookie(COOKIE_FLUJO, flujo.join('.'), {
       ...atributosDelFlujo(),
       maxAge: VIDA_DEL_FLUJO_MS,
     });
 
-    res.redirect(this.proveedor.urlDeAutorizacion(state, desafio));
+    return this.proveedor.urlDeAutorizacion(state, desafio);
   }
 
   @Get('callback')
@@ -127,9 +170,15 @@ export class GoogleController {
       return;
     }
 
-    const resultado = await this.servicio.entrar(perfil);
+    const resultado = await this.servicio.entrar(perfil, flujo.acepto);
     if ('rechazo' in resultado) {
       res.redirect(paginaDeIngreso(resultado.rechazo));
+      return;
+    }
+
+    if ('faltaAceptar' in resultado) {
+      // Sin decir quién es: ni en la dirección ni en una cookie (CO3).
+      res.redirect(`${web()}/aceptar-politica?con=google`);
       return;
     }
 

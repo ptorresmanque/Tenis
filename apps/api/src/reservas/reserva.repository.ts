@@ -3,6 +3,10 @@ import { randomInt } from 'node:crypto';
 
 import { EstadoReserva, Prisma, Reserva } from '../generated/prisma/client';
 import {
+  type AceptacionNueva,
+  registrarConsentimiento,
+} from '../identidad/politica';
+import {
   esViolacionDeUnicidad,
   reintentarSiHayDeadlock,
 } from '../prisma/errores';
@@ -44,6 +48,8 @@ export interface ReservaNueva {
   email: string;
   telefono: string;
   acompanantes?: AcompananteNuevo[];
+  /** Se anota en la misma transacción: no queda una reserva sin ella, ni al revés (T428). */
+  aceptacion?: AceptacionNueva | null;
 }
 
 @Injectable()
@@ -99,7 +105,16 @@ export class ReservaRepository {
     // por este método pasan todas las reservas que nacen, así que entra una sola vez.
     const crearConTope = async (db: Prisma.TransactionClient) => {
       await exigirCupoDeLuz(db, datos);
-      return escribir(db);
+      const reserva = await escribir(db);
+      if (datos.aceptacion) {
+        await registrarConsentimiento(db, {
+          ...datos.aceptacion,
+          origen: 'RESERVA',
+          referenciaId: reserva.id,
+        });
+      }
+
+      return reserva;
     };
 
     try {
