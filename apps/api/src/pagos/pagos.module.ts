@@ -7,6 +7,7 @@ import {
 } from './adaptadores/webpay.adapter';
 import { AnulacionService } from './anulacion.service';
 import { ConfirmacionService } from './confirmacion.service';
+import { EstadoDelPagoController } from './estado-del-pago.controller';
 import { ExpiracionService } from './expiracion.service';
 import { PagosService } from './pagos.service';
 import { PasarelaPago } from './pasarela.port';
@@ -21,6 +22,7 @@ import { PasarelaPago } from './pasarela.port';
  * que es un riesgo listado en `tasks/plan.md` y que no depende de nosotros.
  */
 @Module({
+  controllers: [EstadoDelPagoController],
   providers: [
     PagosService,
     ConfirmacionService,
