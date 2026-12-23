@@ -51,6 +51,14 @@ export class ConfirmacionService {
   /** Las confirmaciones que están corriendo, por token. */
   private readonly enCurso = new Map<string, Promise<ResultadoConfirmacion>>();
 
+  /**
+   * Lo que la pasarela ya respondió y todavía no queda anotado, por token. Quien vuelve termina
+   * de registrarlo sin confirmar dos veces (T440). Se vacía al anotarlo.
+   *
+   * `ponytail: en memoria, así que un reinicio lo olvida. Para eso está consultar().`
+   */
+  private readonly sinAnotar = new Map<string, ResultadoPago>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly pasarela: PasarelaPago,
@@ -102,12 +110,13 @@ export class ConfirmacionService {
       // Ya resuelta. Se responde con lo guardado **sin preguntarle a la pasarela**:
       // contra Webpay, un segundo commit del mismo token es un error, así que
       // preguntar de nuevo convertiría una recarga de página en una falla.
+      this.sinAnotar.delete(tokenPasarela);
       return this.resultadoGuardado(transaccion);
     }
 
-    let resultado: ResultadoPago;
+    let resultado = this.sinAnotar.get(tokenPasarela);
     try {
-      resultado = await this.pasarela.confirmar(tokenPasarela);
+      resultado ??= await this.pasarela.confirmar(tokenPasarela);
     } catch (error) {
       // Dos callbacks a la vez alcanzan los dos a preguntar, y Webpay responde 422 al
       // segundo `commit` del mismo token —se vio así contra integración en T17—. Si
@@ -121,10 +130,16 @@ export class ConfirmacionService {
 
       if (resuelta) return this.resultadoGuardado(resuelta);
 
-      // Nadie más la resolvió: la pasarela falló de verdad y la transacción sigue
-      // pendiente. Que se entere quien llamó.
-      throw error;
+      // Nadie más la resolvió. Puede que ya se haya confirmado y el sitio se reiniciara antes
+      // de anotarlo: se le pregunta a la pasarela cómo quedó, que no cobra (T440).
+      const consultado = await this.resultadoConsultado(transaccion);
+
+      // Sin un resultado, sigue pendiente. Que se entere quien llamó, y del primer error.
+      if (!consultado) throw error;
+
+      resultado = consultado;
     }
+    this.sinAnotar.set(tokenPasarela, resultado);
 
     // El monto que reporta la pasarela contra el que calculó el servidor. Distinto es
     // manipulación o un bug, y en los dos casos confirmar la reserva sería regalar
@@ -198,6 +213,8 @@ export class ConfirmacionService {
       },
     );
 
+    this.sinAnotar.delete(tokenPasarela);
+
     if (confirmada === null) {
       // La perdedora responde con lo que escribió la ganadora, no con un error: para
       // quien recargó la página, el pago salió bien y eso es lo que tiene que ver.
@@ -217,6 +234,26 @@ export class ConfirmacionService {
       motivoRechazo: autorizada ? null : resultado.motivoRechazo,
       requiereRevision: confirmada.requiereRevision,
     };
+  }
+
+  /** Cómo quedó el pago según la pasarela, o `null` si no se confirmó o no se pudo saber. */
+  private async resultadoConsultado(
+    transaccion: Transaccion,
+  ): Promise<ResultadoPago | null> {
+    try {
+      const consultado = await this.pasarela.consultar(
+        transaccion.tokenPasarela!,
+      );
+
+      return typeof consultado === 'string' ? null : consultado;
+    } catch (error) {
+      this.log.error(
+        `Transacción ${transaccion.id}: no se pudo consultar cómo quedó.`,
+        error instanceof Error ? error.stack : undefined,
+      );
+
+      return null;
+    }
   }
 
   /**

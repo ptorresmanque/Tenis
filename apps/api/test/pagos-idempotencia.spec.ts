@@ -4,6 +4,7 @@ import { AppModule } from '../src/app.module';
 import {
   ConceptoPago,
   EstadoTransaccion,
+  Prisma,
 } from '../src/generated/prisma/client';
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
 import { ConfirmacionService } from '../src/pagos/confirmacion.service';
@@ -285,5 +286,141 @@ describe('ConfirmacionService', () => {
     );
 
     expect(resultado.estado).toBe('AUTORIZADA');
+  });
+
+  /**
+   * T440. Webpay respondió y el sitio no alcanzó a anotarlo. Volver a la misma dirección de
+   * retorno termina de registrar el pago (`SPEC-pagos.md`, PR2).
+   */
+  describe('un pago cobrado que no quedó registrado', () => {
+    const estadoDe = async (id: number) =>
+      (await prisma.transaccion.findUniqueOrThrow({ where: { id } })).estado;
+
+    /** Webpay cobra, pero la base no responde en ninguno de los intentos de anotarlo. */
+    const cobradoSinRegistrar = async () => {
+      const { transaccionId } = await unPagoPendiente();
+      const token = await tokenDe(transaccionId);
+      const base = jest.spyOn(prisma, '$transaction').mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Transaction API error', {
+          code: 'P2028',
+          clientVersion: 'prueba',
+        }),
+      );
+      await expect(confirmacion.confirmar(token, efecto)).rejects.toThrow(
+        /no se alcanzó a registrar/,
+      );
+      base.mockRestore();
+
+      return { transaccionId, token };
+    };
+
+    /** El sitio recién reiniciado: no recuerda lo que Webpay ya respondió. */
+    const trasReiniciar = () => new ConfirmacionService(prisma, pasarela);
+
+    beforeEach(() => {
+      pasarela.fallarEnConfirmacionRepetida = true;
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('**al volver queda registrado, con su efecto una vez y sin otro commit** (C3, C4)', async () => {
+      const { transaccionId, token } = await cobradoSinRegistrar();
+      const commit = jest.spyOn(pasarela, 'confirmar');
+
+      const vuelta = await confirmacion.confirmar(token, efecto);
+      await confirmacion.confirmar(token, efecto);
+
+      expect(vuelta).toMatchObject({
+        estado: 'AUTORIZADA',
+        requiereRevision: false,
+      });
+      expect(vuelta.codigoAutorizacion).toBeTruthy();
+      expect(await estadoDe(transaccionId)).toBe(EstadoTransaccion.AUTORIZADA);
+      expect(efectos).toHaveLength(1);
+      expect(commit).not.toHaveBeenCalled();
+    });
+
+    it('**si el sitio se reinició entremedio, se lo consulta a la pasarela** (PR2)', async () => {
+      const { transaccionId, token } = await cobradoSinRegistrar();
+
+      const vuelta = await trasReiniciar().confirmar(token, efecto);
+
+      expect(vuelta.estado).toBe('AUTORIZADA');
+      expect(await estadoDe(transaccionId)).toBe(EstadoTransaccion.AUTORIZADA);
+      expect(efectos).toHaveLength(1);
+      expect(pasarela.consultas).toEqual([token]);
+    });
+
+    it('dos vueltas a la vez, en procesos distintos, aplican el efecto una vez', async () => {
+      const { token } = await cobradoSinRegistrar();
+
+      const vueltas = await Promise.all([
+        trasReiniciar().confirmar(token, efecto),
+        trasReiniciar().confirmar(token, efecto),
+      ]);
+
+      expect(vueltas.map((vuelta) => vuelta.estado)).toEqual([
+        'AUTORIZADA',
+        'AUTORIZADA',
+      ]);
+      expect(efectos).toHaveLength(1);
+    });
+
+    it('la consulta también revisa el monto', async () => {
+      pasarela.montoReportado = 1;
+      const { token } = await cobradoSinRegistrar();
+
+      const vuelta = await trasReiniciar().confirmar(token, efecto);
+
+      expect(vuelta.requiereRevision).toBe(true);
+      expect(efectos).toHaveLength(0);
+    });
+
+    it('un rechazo sin registrar queda rechazado, con su motivo', async () => {
+      pasarela.respuesta = 'RECHAZADA';
+      const { transaccionId, token } = await cobradoSinRegistrar();
+
+      const vuelta = await trasReiniciar().confirmar(token, efecto);
+
+      expect(vuelta).toMatchObject({
+        estado: 'RECHAZADA',
+        motivoRechazo: 'Tarjeta rechazada por el emisor',
+      });
+      expect(await estadoDe(transaccionId)).toBe(EstadoTransaccion.RECHAZADA);
+      expect(efectos).toHaveLength(0);
+    });
+
+    it('**si la consulta falla, sigue pendiente y sale el error del commit**', async () => {
+      const { transaccionId, token } = await cobradoSinRegistrar();
+      pasarela.fallarAlConsultar = true;
+
+      await expect(trasReiniciar().confirmar(token, efecto)).rejects.toThrow(
+        /invalid finished state/,
+      );
+
+      expect(await estadoDe(transaccionId)).toBe(EstadoTransaccion.PENDIENTE);
+      expect(efectos).toHaveLength(0);
+    });
+
+    it.each([true, false])(
+      'si nunca se confirmó, sigue pendiente (la persona pagó: %s)',
+      async (pagado) => {
+        // Webpay abortó el pago: no hay nada que registrar, y darlo por rechazado diría que
+        // no se cobró sin saberlo (T439).
+        pasarela.pagadoSinConfirmar = pagado;
+        const { transaccionId } = await unPagoPendiente();
+        const token = await tokenDe(transaccionId);
+        jest
+          .spyOn(pasarela, 'confirmar')
+          .mockRejectedValue(new Error('invalid finished state: aborted'));
+
+        await expect(confirmacion.confirmar(token, efecto)).rejects.toThrow(
+          /aborted/,
+        );
+
+        expect(await estadoDe(transaccionId)).toBe(EstadoTransaccion.PENDIENTE);
+        expect(efectos).toHaveLength(0);
+      },
+    );
   });
 });
