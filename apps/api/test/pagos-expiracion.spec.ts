@@ -144,6 +144,149 @@ describe('Expiración y anulación', () => {
     });
   });
 
+  /**
+   * T441. El club se entera de un cobro aunque la persona haya cerrado la página
+   * (`SPEC-pagos.md`, PR6 y la regla de § Qué responde Webpay).
+   */
+  describe('al vencer, le pregunta a la pasarela cómo quedó', () => {
+    const vencida = async (preparar?: (token: string) => Promise<unknown>) => {
+      const { transaccionId } = await unPagoPendiente();
+      const { tokenPasarela } = await prisma.transaccion.findUniqueOrThrow({
+        where: { id: transaccionId },
+      });
+      await preparar?.(tokenPasarela!);
+      await creadaHace(transaccionId, MINUTOS_PARA_EXPIRAR + 1);
+
+      return { transaccionId, token: tokenPasarela! };
+    };
+
+    /** Barre, y espera también lo que quedó corriendo por detrás. */
+    const barrerYEsperar = async () => {
+      await expiracion.barrer();
+      await expiracion.onModuleDestroy();
+    };
+
+    const guardada = (id: number) =>
+      prisma.transaccion.findUniqueOrThrow({ where: { id } });
+
+    const cobrar = (token: string) => pasarela.confirmar(token);
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('**uno cobrado queda «Por revisar», con su código, y sigue vencido** (C6, PR7)', async () => {
+      const { transaccionId, token } = await vencida(cobrar);
+
+      await barrerYEsperar();
+
+      expect(await guardada(transaccionId)).toMatchObject({
+        estado: EstadoTransaccion.EXPIRADA,
+        requiereRevision: true,
+        codigoAutorizacion: token.slice(0, 6).toUpperCase(),
+        ultimosDigitos: '4321',
+        tipoPago: 'VD',
+        numeroCuotas: 0,
+        codigoRespuesta: 0,
+      });
+      // Solo lee: ni confirma ni devuelve.
+      expect(pasarela.confirmaciones).toEqual([token]);
+      expect(pasarela.anulaciones).toHaveLength(0);
+    });
+
+    it('**uno abandonado no le aparece al club**', async () => {
+      const { transaccionId, token } = await vencida();
+
+      await barrerYEsperar();
+
+      expect(pasarela.consultas).toEqual([token]);
+      expect(await guardada(transaccionId)).toMatchObject({
+        estado: EstadoTransaccion.EXPIRADA,
+        requiereRevision: false,
+      });
+    });
+
+    it('uno rechazado tampoco', async () => {
+      pasarela.respuesta = 'RECHAZADA';
+      const { transaccionId } = await vencida(cobrar);
+
+      await barrerYEsperar();
+
+      expect((await guardada(transaccionId)).requiereRevision).toBe(false);
+    });
+
+    it('**uno que se pagó y nadie confirmó va a revisión, sin código**', async () => {
+      pasarela.pagadoSinConfirmar = true;
+      const { transaccionId } = await vencida();
+
+      await barrerYEsperar();
+
+      expect(await guardada(transaccionId)).toMatchObject({
+        requiereRevision: true,
+        codigoAutorizacion: null,
+      });
+    });
+
+    it('**si la pasarela falla, va a revisión, y no arrastra a los demás**', async () => {
+      const falla = await vencida(cobrar);
+      const abandonado = await vencida();
+      const consultar = pasarela.consultar.bind(
+        pasarela,
+      ) as PasarelaFake['consultar'];
+      jest
+        .spyOn(pasarela, 'consultar')
+        .mockImplementation((token) =>
+          token === falla.token
+            ? Promise.reject(new Error('Webpay caído'))
+            : consultar(token),
+        );
+
+      await barrerYEsperar();
+
+      expect((await guardada(falla.transaccionId)).requiereRevision).toBe(true);
+      expect((await guardada(abandonado.transaccionId)).requiereRevision).toBe(
+        false,
+      );
+    });
+
+    it('uno que nunca llegó a la pasarela no se consulta', async () => {
+      const { transaccionId } = await vencida();
+      await prisma.transaccion.update({
+        where: { id: transaccionId },
+        data: { tokenPasarela: null },
+      });
+
+      await barrerYEsperar();
+
+      expect(pasarela.consultas).toHaveLength(0);
+      expect(await guardada(transaccionId)).toMatchObject({
+        estado: EstadoTransaccion.EXPIRADA,
+        requiereRevision: false,
+      });
+    });
+
+    it('**la disponibilidad no espera a la pasarela** (C7)', async () => {
+      const { transaccionId } = await vencida(cobrar);
+      let responder!: () => void;
+      const consultar = pasarela.consultar.bind(
+        pasarela,
+      ) as PasarelaFake['consultar'];
+      jest.spyOn(pasarela, 'consultar').mockImplementation(async (token) => {
+        await new Promise<void>((listo) => (responder = listo));
+        return consultar(token);
+      });
+
+      await expiracion.barrerSiToca();
+
+      expect(await guardada(transaccionId)).toMatchObject({
+        estado: EstadoTransaccion.EXPIRADA,
+        requiereRevision: false,
+      });
+
+      responder();
+      await expiracion.onModuleDestroy();
+      expect((await guardada(transaccionId)).requiereRevision).toBe(true);
+    });
+  });
+
   describe('anulación', () => {
     const unPagoAutorizado = async () => {
       const { transaccionId } = await unPagoPendiente();

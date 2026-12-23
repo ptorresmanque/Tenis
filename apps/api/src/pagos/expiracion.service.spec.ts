@@ -1,20 +1,26 @@
 import { PrismaService } from '../prisma/prisma.service';
 import { ExpiracionService } from './expiracion.service';
+import { PasarelaPago } from './pasarela.port';
 
 /**
  * T432. La grilla comparte el barrido: uno cada 30 segundos, lo pida quien lo pida
  * (`SPEC-consentimiento-y-carga.md` § Módulo `disponibilidad`).
  */
 describe('ExpiracionService: el barrido de la grilla', () => {
+  let findMany: jest.Mock;
   let updateMany: jest.Mock;
+  let consultar: jest.Mock;
   let expiracion: ExpiracionService;
 
   beforeEach(() => {
     jest.useFakeTimers();
-    updateMany = jest.fn().mockResolvedValue({ count: 0 });
-    expiracion = new ExpiracionService({
-      transaccion: { updateMany },
-    } as unknown as PrismaService);
+    findMany = jest.fn().mockResolvedValue([]);
+    updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    consultar = jest.fn();
+    expiracion = new ExpiracionService(
+      { transaccion: { findMany, updateMany } } as unknown as PrismaService,
+      { consultar } as unknown as PasarelaPago,
+    );
   });
 
   afterEach(() => {
@@ -22,8 +28,8 @@ describe('ExpiracionService: el barrido de la grilla', () => {
   });
 
   it('las consultas que llegan mientras corre esperan ese mismo barrido', async () => {
-    let terminar!: (valor: { count: number }) => void;
-    updateMany.mockReturnValue(
+    let terminar!: (valor: []) => void;
+    findMany.mockReturnValue(
       new Promise((resolver) => {
         terminar = resolver;
       }),
@@ -36,30 +42,30 @@ describe('ExpiracionService: el barrido de la grilla', () => {
     await Promise.resolve();
     expect(listas).toBe(0);
 
-    terminar({ count: 1 });
+    terminar([]);
     await Promise.all(consultas);
 
-    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(findMany).toHaveBeenCalledTimes(1);
   });
 
   it('no vuelve a barrer hasta que pasan 30 segundos', async () => {
     await expiracion.barrerSiToca();
     jest.advanceTimersByTime(29_999);
     await expiracion.barrerSiToca();
-    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(findMany).toHaveBeenCalledTimes(1);
 
     jest.advanceTimersByTime(1);
     await expiracion.barrerSiToca();
-    expect(updateMany).toHaveBeenCalledTimes(2);
+    expect(findMany).toHaveBeenCalledTimes(2);
   });
 
   it('**un barrido que falla no deja bloqueado el siguiente**', async () => {
-    updateMany.mockRejectedValueOnce(new Error('sin conexiones'));
+    findMany.mockRejectedValueOnce(new Error('sin conexiones'));
 
     await expect(expiracion.barrerSiToca()).rejects.toThrow('sin conexiones');
     await expiracion.barrerSiToca();
 
-    expect(updateMany).toHaveBeenCalledTimes(2);
+    expect(findMany).toHaveBeenCalledTimes(2);
   });
 
   it('las inscripciones y la lista de espera barren siempre, sin esperar los 30 segundos', async () => {
@@ -67,6 +73,24 @@ describe('ExpiracionService: el barrido de la grilla', () => {
     await expiracion.barrer();
     await expiracion.barrer();
 
-    expect(updateMany).toHaveBeenCalledTimes(3);
+    expect(findMany).toHaveBeenCalledTimes(3);
+  });
+
+  it('**si la pasarela no contesta en 10 segundos, el pago va a revisión** (T441)', async () => {
+    findMany.mockResolvedValue([{ id: 7, tokenPasarela: 'tok-07' }]);
+    consultar.mockReturnValue(new Promise(() => undefined));
+
+    await expiracion.barrer();
+    expect(updateMany).toHaveBeenCalledTimes(1);
+
+    const pendiente = expiracion.onModuleDestroy();
+    await jest.advanceTimersByTimeAsync(10_000);
+    await pendiente;
+
+    expect(updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ requiereRevision: true }) as unknown,
+      }),
+    );
   });
 });

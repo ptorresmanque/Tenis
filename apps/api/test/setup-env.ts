@@ -23,3 +23,7 @@ if (!process.env.DATABASE_URL.includes('tenis_test')) {
 // CORREO_REMITENTE (D5): con él, cada registro de prueba saldría por el sendmail del
 // equipo hacia correos inventados.
 delete process.env.CORREO_REMITENTE;
+
+// Ni le hablan a Transbank, tampoco en integración: el barrido consulta a la pasarela por cada
+// pago que vence (T441), y con el doble no sale nada a la red.
+process.env.PAGOS_PASARELA = 'doble';
