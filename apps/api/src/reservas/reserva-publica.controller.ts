@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 
 import { api, web } from '../comun/urls';
+import { volverDeWebpay } from '../pagos/retorno';
 import { leerDuracion } from './duracion';
 import { ModificacionService } from './modificacion.service';
 import {
@@ -103,15 +104,20 @@ export class ReservaPublicaController {
   ) {
     // Solo `token_ws`, sin `TBK_TOKEN`, trae un pago que confirmar: los otros casos
     // están en la vuelta del pago original (`NoSocioController.retorno`).
-    const vuelta =
-      tokenWs && !tokenAnulado
-        ? await this.retornoDeDiferencia.confirmar(tokenWs)
-        : {
-            ...(await this.retornoDeDiferencia.anular(ordenAnulada ?? '')),
-            motivo: tokenAnulado && !tokenWs ? 'anulado' : 'sin_token',
-          };
+    if (!tokenWs || tokenAnulado) {
+      const anulada = await this.retornoDeDiferencia.anular(ordenAnulada ?? '');
 
-    return { url: destinoDeLaVuelta(vuelta) };
+      return {
+        url: destinoDeLaVuelta({
+          ...anulada,
+          motivo: tokenAnulado && !tokenWs ? 'anulado' : 'sin_token',
+        }),
+      };
+    }
+
+    return volverDeWebpay(tokenWs, async () =>
+      destinoDeLaVuelta(await this.retornoDeDiferencia.confirmar(tokenWs)),
+    );
   }
 
   /** La grilla para mover desde el enlace, sin contar la reserva (T88). */
