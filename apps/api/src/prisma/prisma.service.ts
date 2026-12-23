@@ -23,6 +23,25 @@ function exigirProcesoEnUtc(): void {
   }
 }
 
+/**
+ * Cuántas conexiones abre la API. El tope lo pone el hosting (`max_user_connections`), y
+ * por eso sale del entorno. Un valor que no se entiende no arranca: con uno inventado, el
+ * límite se descubriría recién con el sitio lleno.
+ */
+export function conexionesDesde(valor: string | undefined): number {
+  if (!valor) return 5;
+
+  const conexiones = Number(valor);
+
+  if (!Number.isInteger(conexiones) || conexiones < 1) {
+    throw new Error(
+      `DB_CONEXIONES tiene que ser un número entero desde 1: llegó "${valor}".`,
+    );
+  }
+
+  return conexiones;
+}
+
 function adaptadorDesde(urlCruda: string | undefined): PrismaMariaDb {
   exigirProcesoEnUtc();
 
@@ -40,7 +59,7 @@ function adaptadorDesde(urlCruda: string | undefined): PrismaMariaDb {
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
     database: url.pathname.slice(1),
-    connectionLimit: 5,
+    connectionLimit: conexionesDesde(process.env.DB_CONEXIONES),
     // El adaptador no hereda los tiempos de espera que Prisma usaba antes de los
     // driver adapters. Sin esto, una base que no responde deja la request colgada.
     connectTimeout: 5_000,

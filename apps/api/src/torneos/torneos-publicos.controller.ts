@@ -19,7 +19,6 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 
 import { carpetaDeSubidas, LIMITES_DE_SUBIDA } from '../comun/imagenes';
-import { hoyEnElClub } from '../comun/tiempo';
 import { api, web } from '../comun/urls';
 import { QuizasYo, SesionOpcional, SoloSocio, Yo } from '../identidad/guards';
 import { IntentosFallidos, VENTANA_MS } from '../identidad/intentos';
@@ -72,7 +71,7 @@ export class TorneosPublicosController {
   ) {}
 
   /**
-   * El calendario del año. Sin `anio`, el que está corriendo.
+   * El calendario de un año. Sin `anio`, lo que termina en el que está corriendo o después.
    *
    * Con `temporada`, los torneos de esa temporada de un tour, de cualquier año (T201):
    * los lista la página del tour.
@@ -91,10 +90,8 @@ export class TorneosPublicosController {
     const valido = Number.isInteger(pedido) && pedido > 2000 && pedido < 2100;
 
     // Un año inventado no es un error que valga la pena mostrarle a un visitante: se
-    // cae al actual, que es lo que buscaba.
-    return this.torneos.calendario(
-      valido ? pedido : hoyEnElClub().getUTCFullYear(),
-    );
+    // cae al calendario sin año, que es lo que buscaba.
+    return this.torneos.calendario(valido ? pedido : undefined);
   }
 
   /**

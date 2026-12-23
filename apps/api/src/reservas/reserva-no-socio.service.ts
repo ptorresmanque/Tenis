@@ -12,7 +12,9 @@ import { ConceptoPago, EstadoReserva } from '../generated/prisma/client';
 import { ConfirmacionService } from '../pagos/confirmacion.service';
 import type { AceptacionNueva } from '../identidad/politica';
 import { PagosService } from '../pagos/pagos.service';
+import { esSaturacion } from '../prisma/errores';
 import { PrismaService } from '../prisma/prisma.service';
+import { Saturado } from '../prisma/saturacion';
 import { AvisosDeReserva } from './correos';
 import { EventosDeReserva } from './eventos';
 import { BloqueTomado, ReservaRepository } from './reserva.repository';
@@ -111,7 +113,18 @@ export class ReservaNoSocioService {
       // La pasarela no aceptó la orden: el bloque vuelve a la grilla enseguida.
       // Esperar los 15 minutos del barrido por un pago que nunca empezó es una hora
       // de cancha perdida por nada.
-      await this.reservas.expirar(reserva.id);
+      try {
+        await this.reservas.expirar(reserva.id);
+      } catch (falla) {
+        // Quedó escrita: la libera la grilla a los 15 minutos. Mientras tanto no se le puede
+        // decir a la persona que pruebe la misma hora en unos segundos.
+        throw esSaturacion(falla)
+          ? new Saturado(
+              'No pudimos llevarte al pago: hay muchas personas usando el sitio. La hora puede quedar tomada unos 15 minutos: elige otra o prueba de nuevo más tarde.',
+            )
+          : falla;
+      }
+
       throw error;
     }
   }

@@ -128,13 +128,17 @@ export class PagoDeInscripcion {
     const resultado = await this.confirmacion.confirmar(
       tokenPasarela,
       async (tx, transaccion) => {
-        if (await this.aplicar(tx, transaccion))
-          pagada = transaccion.conceptoId;
+        // Se asigna siempre: si la base deshizo un intento, manda lo que diga el último.
+        pagada = (await this.aplicar(tx, transaccion))
+          ? transaccion.conceptoId
+          : null;
       },
     );
 
     // Fuera de la transacción del pago, ya escrita: el correo no puede deshacerla.
-    if (pagada !== null) await this.avisos.pagoAprobado(pagada);
+    if (pagada !== null && resultado.estado === EstadoTransaccion.AUTORIZADA) {
+      await this.avisos.pagoAprobado(pagada);
+    }
 
     // **El pago que no se autorizó suelta el cupo en el acto.** La pantalla le dice a
     // la persona que su inscripción no quedó tomada; hasta que esto existió, eso era

@@ -14,6 +14,7 @@ import { Autenticado, SoloSocio, Yo } from '../identidad/guards';
 // `import type`: con isolatedModules y emitDecoratorMetadata, un tipo que aparece en
 // una firma decorada no puede importarse como valor. Mismo caso que `yo.controller`.
 import type { UsuarioActual } from '../identidad/usuario-actual';
+import { reservaOSaturado } from '../prisma/saturacion';
 import { ModificacionService } from './modificacion.service';
 import { leerDuracion } from './duracion';
 import {
@@ -38,7 +39,10 @@ export class ReservasController {
   @Post()
   @SoloSocio()
   async reservar(@Yo() yo: UsuarioActual, @Body() cuerpo: unknown) {
-    return this.reservas.reservarComoSocio(yo, reservaDeSocioDeCuerpo(cuerpo));
+    const datos = reservaDeSocioDeCuerpo(cuerpo);
+
+    // Evalúa y escribe en una sola transacción, y el correo de después no deja salir errores.
+    return reservaOSaturado(() => this.reservas.reservarComoSocio(yo, datos));
   }
 
   /**

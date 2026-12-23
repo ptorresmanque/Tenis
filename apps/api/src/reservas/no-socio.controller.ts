@@ -5,6 +5,7 @@ import { QuizasYo, SesionOpcional } from '../identidad/guards';
 import { pedirConsentimiento } from '../identidad/politica';
 import type { UsuarioActual } from '../identidad/usuario-actual';
 import { PrismaService } from '../prisma/prisma.service';
+import { reservaOSaturado } from '../prisma/saturacion';
 import { reservaDeNoSocioDeCuerpo } from './no-socio.dto';
 import {
   PagoDeReservaIniciado,
@@ -32,9 +33,11 @@ export class NoSocioController {
     const datos = reservaDeNoSocioDeCuerpo(cuerpo);
     const aceptacion = await pedirConsentimiento(this.prisma, cuerpo, yo);
 
-    return this.reservas.iniciar(
-      { ...datos, aceptacion },
-      `${api()}/reservas/retorno`,
+    return reservaOSaturado(() =>
+      this.reservas.iniciar(
+        { ...datos, aceptacion },
+        `${api()}/reservas/retorno`,
+      ),
     );
   }
 

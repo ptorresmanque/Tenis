@@ -729,13 +729,114 @@ describe('GET /api/torneos/publicos', () => {
       .expect(404);
   });
 
-  it('el calendario es de un año: lo del año que viene no se mezcla', async () => {
+  it('con `anio`, el calendario es de ese año: lo del siguiente no se mezcla', async () => {
     expect(
       (await calendario(`?anio=${ANIO - 1}`)).some((t) => t.id === torneoId),
     ).toBe(false);
   });
 
-  it('un año ilegible se cae al actual en vez de fallar', async () => {
+  describe('sin año, en diciembre y con un torneo de enero', () => {
+    beforeEach(async () => {
+      // Solo la fecha: con los temporizadores falsos, el servidor y la base no responden.
+      jest.useFakeTimers({
+        now: new Date('2026-12-22T15:00:00Z'),
+        doNotFake: [
+          'hrtime',
+          'nextTick',
+          'performance',
+          'queueMicrotask',
+          'setImmediate',
+          'clearImmediate',
+          'setInterval',
+          'clearInterval',
+          'setTimeout',
+          'clearTimeout',
+        ],
+      });
+      await prisma.torneo.update({
+        where: { id: torneoId },
+        data: {
+          fechaInicio: new Date('2027-01-10'),
+          fechaFin: new Date('2027-01-16'),
+          cierreInscripcion: new Date('2027-01-05'),
+        },
+      });
+    });
+
+    afterEach(() => jest.useRealTimers());
+
+    const sale = async (consulta = '') =>
+      (await calendario(consulta)).some((t) => t.id === torneoId);
+
+    it('**el torneo sale, y se puede inscribir en él**', async () => {
+      expect(await sale()).toBe(true);
+      // Un año ilegible es lo mismo que no pedir ninguno.
+      expect(await sale('?anio=nomeacuerdo')).toBe(true);
+
+      const { categoriaJuegoId } = await prisma.torneoCategoria.update({
+        where: { id: cuadroId },
+        data: { cupo: 8 },
+        select: { categoriaJuegoId: true },
+      });
+      await request(app.getHttpServer())
+        .post(`/api/torneos/${torneoId}/inscripcion`)
+        .send({
+          ...CASILLA_MARCADA,
+          nombre: 'Elisa',
+          apellido: APELLIDO,
+          telefono: '+56 9 9999 0005',
+          procedencia: 'Club de Ñuñoa',
+          email: `elisa${DOMINIO}`,
+          categoriaJuegoId,
+        })
+        .expect(201);
+    });
+
+    it('con el año pedido, solo sale en el suyo', async () => {
+      expect(await sale('?anio=2026')).toBe(false);
+      expect(await sale('?anio=2027')).toBe(true);
+    });
+
+    it('lo que ya terminó sale todo su año, y en el siguiente no', async () => {
+      jest.setSystemTime(new Date('2027-12-20T15:00:00Z'));
+      expect(await sale()).toBe(true);
+
+      jest.setSystemTime(new Date('2028-01-02T15:00:00Z'));
+
+      expect(await sale()).toBe(false);
+    });
+
+    it.each([
+      ['sigue en juego en enero', '2027-01-03', true],
+      ['termina justo el 1 de enero', '2027-01-01', true],
+      ['terminó el 31 de diciembre', '2026-12-31', false],
+    ])(
+      '**el que empezó en diciembre**: %s',
+      async (_, fechaFin, sigueEnEnero) => {
+        await prisma.torneo.update({
+          where: { id: torneoId },
+          data: {
+            fechaInicio: new Date('2026-12-28'),
+            fechaFin: new Date(fechaFin),
+            cierreInscripcion: new Date('2026-12-20'),
+          },
+        });
+
+        // En UTC ya es 1 de enero; en el club, todavía las 23:30 del 31 de diciembre.
+        jest.setSystemTime(new Date('2027-01-01T02:30:00Z'));
+        expect(await sale()).toBe(true);
+
+        // Media hora pasada la medianoche del club.
+        jest.setSystemTime(new Date('2027-01-01T03:30:00Z'));
+        expect(await sale()).toBe(sigueEnEnero);
+        // Pidiendo el año, cada torneo sigue en el año en que empieza, y en ninguno más.
+        expect(await sale('?anio=2026')).toBe(true);
+        expect(await sale('?anio=2027')).toBe(false);
+      },
+    );
+  });
+
+  it('un año ilegible se cae al calendario sin año en vez de fallar', async () => {
     await request(app.getHttpServer())
       .get('/api/torneos/publicos?anio=nomeacuerdo')
       .expect(200);

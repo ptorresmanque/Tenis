@@ -198,6 +198,18 @@ describe('El aviso de cambio de la reserva de un visitante', () => {
     expect(enviados[0].cuerpo).toContain('de 18:00 a 19:30 (1 hora y media)');
   });
 
+  it('**recargar mientras se registra tampoco lo repite** (T435)', async () => {
+    const { token } = await reservaDeVisitante();
+    const tokenPasarela = await pagarDiferencia(token);
+
+    await Promise.all([
+      volverDeWebpay(tokenPasarela),
+      volverDeWebpay(tokenPasarela),
+    ]);
+
+    expect(enviados).toHaveLength(1);
+  });
+
   it('la recarga de la vuelta no repite el aviso', async () => {
     const reserva = await reservaDeVisitante();
     const tokenPasarela = await pagarDiferencia(reserva.token);

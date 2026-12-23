@@ -112,6 +112,24 @@ export function diaConAnioEnPalabras(fecha: string): string {
 }
 
 /**
+ * "Del 10 al 16 de enero de 2027": un rango de días, en una sola frase.
+ *
+ * El mes y el año que los dos días comparten se dicen una vez, al final. Si es un solo
+ * día, va solo: "10 de enero de 2027".
+ */
+export function rangoDeDias(inicio: string, fin: string): string {
+  const desde = diaConAnioEnPalabras(inicio);
+  const hasta = diaConAnioEnPalabras(fin);
+  if (desde === hasta) return hasta;
+
+  const [dia, mes, anio] = desde.split(' de ');
+  const [, mesFinal, anioFinal] = hasta.split(' de ');
+  if (anio !== anioFinal) return `Del ${desde} al ${hasta}`;
+
+  return `Del ${mes === mesFinal ? dia : `${dia} de ${mes}`} al ${hasta}`;
+}
+
+/**
  * "ago", para el bloque de fecha de las tarjetas.
  *
  * Se le pide el mes a Intl en vez de recortar el "lunes, 17 de agosto" de

@@ -12,6 +12,7 @@ import {
 import { MINUTOS_PARA_EXPIRAR } from '../src/pagos/expiracion';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { EventosDeReserva } from '../src/reservas/eventos';
+import { pasanLosSegundos } from './pasan-los-segundos';
 
 /**
  * T23. La grilla pública tiene que decir la verdad: un bloque reservado no se ofrece.
@@ -170,6 +171,9 @@ describe('GET /api/disponibilidad — con las reservas superpuestas', () => {
   });
 
   describe('el barrido de pendientes vencidas ocurre al consultar', () => {
+    // Cada prueba es una consulta a la que le toca barrer (T432).
+    beforeEach(() => pasanLosSegundos());
+
     it('libera el bloque de una reserva cuyo pago nunca llegó', async () => {
       // El criterio de T19 que no se podía cerrar sin `Reserva`: sin barrido, quien
       // abandona el pago deja la cancha tomada para siempre.

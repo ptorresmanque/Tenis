@@ -63,9 +63,6 @@ export class DisponibilidadService {
     fecha: string,
     duracionMin: DuracionMin = 60,
   ): Promise<BloqueDisponible[]> {
-    const dia = fechaDelClub(fecha);
-    const diaSemana = dia.getUTCDay();
-
     const cancha = await this.prisma.cancha.findFirst({
       where: { id: canchaId, activa: true },
       select: { id: true, techada: true },
@@ -77,6 +74,27 @@ export class DisponibilidadService {
       throw new NotFoundException('No hay una cancha activa con ese número.');
     }
 
+    const delDia = await this.deVarias([cancha], fecha, duracionMin);
+
+    return delDia.get(canchaId)!;
+  }
+
+  /**
+   * Los bloques de varias canchas en un día, por el id de cada una (T431).
+   *
+   * Lee cada tabla **una vez para todas**, no una por cancha: con ocho canchas y cinco
+   * conexiones a la base, la grilla hacía cola consigo misma. Las canchas las trae quien
+   * llama, que ya las leyó.
+   */
+  async deVarias(
+    canchas: { id: number; techada: boolean }[],
+    fecha: string,
+    duracionMin: DuracionMin = 60,
+  ): Promise<Map<number, BloqueDisponible[]>> {
+    const dia = fechaDelClub(fecha);
+    const diaSemana = dia.getUTCDay();
+    const ids = canchas.map((cancha) => cancha.id);
+
     const [horarios, bloqueos, franjas] = await Promise.all([
       // `in: [id, null]` no sirve: Prisma no mezcla nulos con valores. El de la
       // cancha y el general del club, que es el que tiene `cancha_id` nulo.
@@ -86,24 +104,29 @@ export class DisponibilidadService {
       // consulta y el club abriría a horas distintas sin que nadie tocara nada.
       // Gana el más reciente, la misma regla de desempate que las franjas.
       this.prisma.horarioApertura.findMany({
-        where: { diaSemana, OR: [{ canchaId }, { canchaId: null }] },
+        where: {
+          diaSemana,
+          OR: [{ canchaId: { in: ids } }, { canchaId: null }],
+        },
         orderBy: { id: 'desc' },
       }),
       // Los que pisan el día, con un margen de un día a cada lado: el día civil
       // del club no coincide con el UTC y un bloqueo puede empezar la víspera.
       this.prisma.bloqueo.findMany({
         where: {
-          canchaId,
+          canchaId: { in: ids },
           inicio: { lt: new Date(dia.getTime() + 2 * 24 * 60 * 60 * 1000) },
           fin: { gt: new Date(dia.getTime() - 24 * 60 * 60 * 1000) },
         },
+        // El motivo que se muestra es el del primero que pisa el bloque.
+        orderBy: [{ inicio: 'asc' }, { id: 'asc' }],
       }),
       // La vigencia se filtra acá para no traer el histórico de tarifas entero;
       // la especificidad la resuelve `franjaPara`, que es donde está probada.
       this.prisma.franjaHoraria.findMany({
         where: {
           AND: [
-            { OR: [{ canchaId }, { canchaId: null }] },
+            { OR: [{ canchaId: { in: ids } }, { canchaId: null }] },
             { vigenteDesde: { lte: dia } },
             { OR: [{ vigenteHasta: null }, { vigenteHasta: { gte: dia } }] },
           ],
@@ -111,37 +134,54 @@ export class DisponibilidadService {
       }),
     ]);
 
-    // El horario propio de la cancha gana al del club, igual que las franjas.
-    const horario =
-      horarios.find((h) => h.canchaId === canchaId) ??
-      horarios.find((h) => h.canchaId === null);
+    return new Map(
+      canchas.map(({ id: canchaId, techada }) => {
+        const esSuya = (fila: { canchaId: number | null }) =>
+          fila.canchaId === canchaId;
+        const esGeneral = (fila: { canchaId: number | null }) =>
+          fila.canchaId === null;
 
-    if (!horario) {
-      // Ese día no abre. No es un error: es un domingo de invierno.
-      return [];
-    }
+        // El horario propio de la cancha gana al del club, igual que las franjas.
+        const horario = horarios.find(esSuya) ?? horarios.find(esGeneral);
 
-    const bloques = calcularBloques({
-      fecha,
-      horaApertura: horario.horaApertura,
-      horaCierre: horario.horaCierre,
-      // La duración la elige quien reserva y la grilla empieza cada media hora (T78).
-      duracionMin,
-      pasoMin: PASO_DE_LA_GRILLA_MIN,
-      bloqueos,
-    });
+        // Ese día no abre. No es un error: es un domingo de invierno.
+        if (!horario) return [canchaId, []];
 
-    const deLaCancha = { fecha, canchaId, techada: cancha.techada, franjas };
+        const bloques = calcularBloques({
+          fecha,
+          horaApertura: horario.horaApertura,
+          horaCierre: horario.horaCierre,
+          // La duración la elige quien reserva y la grilla empieza cada media hora (T78).
+          duracionMin,
+          pasoMin: PASO_DE_LA_GRILLA_MIN,
+          bloqueos: bloqueos.filter(esSuya),
+        });
 
-    return bloques.map((bloque) => ({
-      ...bloque,
-      canchaId,
-      ...franjaPara({ ...deLaCancha, inicio: bloque.inicio, duracionMin }),
-      tocaPico: tocaPico({
-        ...deLaCancha,
-        inicio: bloque.inicio,
-        fin: bloque.fin,
+        const deLaCancha = {
+          fecha,
+          canchaId,
+          techada,
+          franjas: franjas.filter((f) => esSuya(f) || esGeneral(f)),
+        };
+
+        return [
+          canchaId,
+          bloques.map((bloque) => ({
+            ...bloque,
+            canchaId,
+            ...franjaPara({
+              ...deLaCancha,
+              inicio: bloque.inicio,
+              duracionMin,
+            }),
+            tocaPico: tocaPico({
+              ...deLaCancha,
+              inicio: bloque.inicio,
+              fin: bloque.fin,
+            }),
+          })),
+        ];
       }),
-    }));
+    );
   }
 }

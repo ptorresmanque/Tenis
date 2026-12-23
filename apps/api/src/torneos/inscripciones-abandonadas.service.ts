@@ -49,7 +49,7 @@ export class InscripcionesAbandonadas {
   /**
    * Suelta el cupo de las inscripciones sin pagar que ya no van a pagarse.
    *
-   * `donde` acota a lo que se está mirando —un cuadro, un torneo, el año del
+   * `donde` acota a lo que se está mirando —un cuadro, un torneo, el
    * calendario—. **No es un detalle de eficiencia**: la primera versión del barrido de
    * `reservas` traía todas las expiradas del sistema en cada carga de la grilla, y esa
    * lista solo crece. Acá el error sería el mismo.

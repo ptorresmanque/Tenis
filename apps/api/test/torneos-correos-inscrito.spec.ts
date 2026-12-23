@@ -9,7 +9,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { sembrarCategoriasDeJuego } from '../src/arranque';
 import { hoyEnElClub } from '../src/comun/tiempo';
-import { EstadoSocio } from '../src/generated/prisma/client';
+import { EstadoSocio, Prisma } from '../src/generated/prisma/client';
 import { CorreoSaliente, EnviadorCorreo } from '../src/identidad/correo';
 import { IntentosFallidos } from '../src/identidad/intentos';
 import { PasarelaFake } from '../src/pagos/adaptadores/pasarela.fake';
@@ -280,6 +280,45 @@ describe('Los correos al inscrito', () => {
 
       expect(para(INSCRITO)).toHaveLength(1);
       expect(para(INSCRITO)[0].asunto).toMatch(/^Pago confirmado: /);
+    });
+
+    it('**no sale si el registro se deshizo y el pago ya había expirado** (T435)', async () => {
+      const { token } = await inscribirse(15_000, { medioPago: 'WEBPAY' });
+      const pago = await request(servidor())
+        .post(`/api/torneos/inscripciones/${token}/pago`)
+        .expect(201);
+      const { tokenPasarela } = pago.body as { tokenPasarela: string };
+      const transaccion = prisma.$transaction.bind(prisma) as (
+        trabajo: (tx: Prisma.TransactionClient) => Promise<unknown>,
+      ) => Promise<unknown>;
+      // Se pasa de su plazo después de escribir, y entre medio la barren los 15 minutos.
+      const seDeshace = async (
+        trabajo: (tx: Prisma.TransactionClient) => Promise<unknown>,
+      ) => {
+        const plazo = new Prisma.PrismaClientKnownRequestError(
+          'Transaction already closed',
+          { code: 'P2028', clientVersion: '7.10.0' },
+        );
+        await transaccion(async (tx) => {
+          await trabajo(tx);
+          throw plazo;
+        }).catch(() => undefined);
+        await prisma.transaccion.update({
+          where: { tokenPasarela },
+          data: { estado: 'EXPIRADA' },
+        });
+        throw plazo;
+      };
+      const espia = jest
+        .spyOn(prisma, '$transaction')
+        .mockImplementationOnce(seDeshace);
+
+      await request(servidor()).get(
+        `/api/torneos/inscripciones/retorno?token_ws=${tokenPasarela}`,
+      );
+      espia.mockRestore();
+
+      expect(para(INSCRITO)).toHaveLength(0);
     });
 
     it('el club confirma el comprobante, y sale una vez', async () => {
