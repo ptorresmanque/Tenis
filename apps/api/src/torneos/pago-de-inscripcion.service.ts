@@ -1,7 +1,6 @@
 import {
   ConflictException,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 
@@ -38,8 +37,6 @@ import {
  */
 @Injectable()
 export class PagoDeInscripcion {
-  private readonly log = new Logger('Torneos');
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly pagos: PagosService,
@@ -129,9 +126,10 @@ export class PagoDeInscripcion {
       tokenPasarela,
       async (tx, transaccion) => {
         // Se asigna siempre: si la base deshizo un intento, manda lo que diga el último.
-        pagada = (await this.aplicar(tx, transaccion))
-          ? transaccion.conceptoId
-          : null;
+        const marcada = await this.aplicar(tx, transaccion);
+        pagada = marcada ? transaccion.conceptoId : null;
+
+        return marcada;
       },
     );
 
@@ -207,23 +205,11 @@ export class PagoDeInscripcion {
       data: { estadoPago: EstadoPagoInscripcion.PAGADA },
     });
 
-    if (count > 0) return true;
-
-    // **No había nada que marcar, y eso es plata que entró sin contrapartida.**
+    // **Si no había nada que marcar, es plata que entró sin contrapartida.**
     // Pasan dos cosas por acá y las dos las tiene que mirar una persona: que el club
     // ya le hubiera aprobado el pago por otra vía —cobrado dos veces— o que su
     // inscripción ya no exista, porque el barrido le soltó el cupo antes de que la
-    // pasarela autorizara. Dejarlo en silencio era el agujero: la transacción quedaba
-    // `AUTORIZADA` y perfecta, sin nadie inscrito del otro lado.
-    await tx.transaccion.update({
-      where: { id: transaccion.id },
-      data: { requiereRevision: true },
-    });
-    this.log.error(
-      `Transacción ${transaccion.id}: se autorizó el pago de la inscripción ` +
-        `${transaccion.conceptoId}, que ya no está pendiente. Queda para revisión.`,
-    );
-
-    return false;
+    // pasarela autorizara. `pagos` la deja «Por revisar» (T442).
+    return count > 0;
   }
 }

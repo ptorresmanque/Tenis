@@ -15,13 +15,16 @@ import { PasarelaPago, ResultadoPago } from './pasarela.port';
  * cuota pagada. Corre **dentro de la misma transacción de base** que el cambio de
  * estado, así que recibe el cliente transaccional y no el global.
  *
- * Es un parámetro y no un puerto con su interfaz: hay un solo consumidor previsto
- * (T23) y una función alcanza. Cuando aparezca el segundo, se verá.
+ * Responde si había algo que pagar. `false` es plata que entró sin nada a cambio —la cuota ya
+ * la había cobrado el club, la reserva ya no esperaba el pago— y deja la transacción «Por
+ * revisar» (T442).
+ *
+ * Es un parámetro y no un puerto con su interfaz: una función alcanza.
  */
 export type EfectoDePago = (
   tx: Prisma.TransactionClient,
   transaccion: Transaccion,
-) => Promise<void>;
+) => Promise<boolean>;
 
 export interface ResultadoConfirmacion {
   transaccionId: number;
@@ -192,11 +195,18 @@ export class ConfirmacionService {
         where: { id: transaccion.id },
       });
 
-      if (aplicarEfecto && autorizada && montoCuadra) {
-        await aplicarEfecto(tx, actualizada);
-      }
+      if (!aplicarEfecto || !autorizada || !montoCuadra) return actualizada;
+      if (await aplicarEfecto(tx, actualizada)) return actualizada;
 
-      return actualizada;
+      this.log.error(
+        `Transacción ${transaccion.id}: se cobró y ya no había nada que pagar ` +
+          `(${transaccion.concepto} ${transaccion.conceptoId}). Queda para revisión manual.`,
+      );
+
+      return tx.transaccion.update({
+        where: { id: transaccion.id },
+        data: { requiereRevision: true },
+      });
     };
 
     const confirmada = await this.insistirEnRegistrar(registrar).catch(

@@ -177,6 +177,8 @@ export class ReservaNoSocioService {
           })
           .then(({ count }) => {
             confirmoAhora = count === 1;
+
+            return confirmoAhora;
           }),
     );
 

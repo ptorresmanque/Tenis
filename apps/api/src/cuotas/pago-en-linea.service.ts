@@ -157,10 +157,11 @@ export class PagoEnLineaDeCuota {
     cuotaId: number,
     transaccionId: number,
     quienPago: number | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     // El estado en el `where`: si el club ya la cobró en el mesón mientras la persona
     // pagaba en línea, esto no la vuelve a marcar. El dinero de más lo resuelve una
-    // persona; marcarla dos veces borraría el rastro de cuál fue el cobro bueno.
+    // persona, que la ve en «Por revisar»; marcarla dos veces borraría el rastro de cuál fue
+    // el cobro bueno.
     const { count } = await tx.cuota.updateMany({
       where: { id: cuotaId, estado: EstadoCuota.PENDIENTE },
       data: {
@@ -171,7 +172,7 @@ export class PagoEnLineaDeCuota {
       },
     });
 
-    if (count === 0) return;
+    if (count === 0) return false;
 
     const cuota = await tx.cuota.findUniqueOrThrow({
       where: { id: cuotaId },
@@ -179,7 +180,7 @@ export class PagoEnLineaDeCuota {
     });
 
     // La incorporación no compra tiempo, compra la entrada.
-    if (cuota.tipo !== TipoCuota.MENSUAL) return;
+    if (cuota.tipo !== TipoCuota.MENSUAL) return true;
 
     const antes = await tx.socio.findUniqueOrThrow({
       where: { id: cuota.socioId },
@@ -187,7 +188,7 @@ export class PagoEnLineaDeCuota {
     });
 
     const hasta = ultimoDiaDelPeriodo(cuota.periodo);
-    if (antes.alDiaHasta >= hasta) return;
+    if (antes.alDiaHasta >= hasta) return true;
 
     const despues = await tx.socio.update({
       where: { id: cuota.socioId },
@@ -206,5 +207,7 @@ export class PagoEnLineaDeCuota {
       { id: quienPago ?? 0, nombre: 'Pago en línea' },
       `Pago de la cuota ${cuota.periodo} por Webpay`,
     );
+
+    return true;
   }
 }

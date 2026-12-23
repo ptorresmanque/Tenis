@@ -113,8 +113,9 @@ export class RetornoDeDiferencia {
     const resultado = await this.confirmacion.confirmar(
       tokenPasarela,
       async (tx, pago) => {
-        await aplicarElCambio(tx, pago.conceptoId, pago.id);
-        loApliqueYo = true;
+        loApliqueYo = await aplicarElCambio(tx, pago.conceptoId, pago.id);
+
+        return loApliqueYo;
       },
     );
 
@@ -306,12 +307,16 @@ export class RetornoDeDiferencia {
  * persona la tomó, el club la bloqueó o la reserva ya no está activa, la reserva se queda
  * donde estaba con `cambio*` escrito, y quien llamó devuelve la diferencia. Lanzar
  * revertiría la autorización del pago que la pasarela ya cobró.
+ *
+ * Responde `false` solo si el cambio que se pagó ya no es el pendiente: ahí no hay destino ni
+ * devolución que decidir, y queda para revisión (T442). Si es el pendiente y no se pudo mover,
+ * responde `true`: esa diferencia se devuelve sola.
  */
 async function aplicarElCambio(
   tx: Prisma.TransactionClient,
   reservaId: number,
   transaccionId: number,
-): Promise<void> {
+): Promise<boolean> {
   const reserva = await tx.reserva.findUniqueOrThrow({
     where: { id: reservaId },
   });
@@ -324,7 +329,7 @@ async function aplicarElCambio(
     reserva.cambioInicio === null ||
     reserva.cambioFin === null
   ) {
-    return;
+    return false;
   }
 
   // Lo que el índice no ve: la reserva cancelada mientras se pagaba, y la cancha que el
@@ -337,7 +342,7 @@ async function aplicarElCambio(
     },
   });
 
-  if (reserva.estado !== EstadoReserva.CONFIRMADA || bloqueada > 0) return;
+  if (reserva.estado !== EstadoReserva.CONFIRMADA || bloqueada > 0) return true;
 
   // Y el tope de canchas con luz lleno mientras se pagaba (T204): el mismo caso que la
   // hora tomada por otro. La propia reserva no se cuenta contra su destino.
@@ -352,7 +357,7 @@ async function aplicarElCambio(
       { ignorarReservaId: reservaId },
     );
   } catch (error) {
-    if (error instanceof TopeDeLuz) return;
+    if (error instanceof TopeDeLuz) return true;
     throw error;
   }
 
@@ -373,4 +378,6 @@ async function aplicarElCambio(
     // transacción; está probado en `reservas-concurrencia`—.
     if (!esViolacionDeUnicidad(error)) throw error;
   }
+
+  return true;
 }

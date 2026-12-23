@@ -33,7 +33,7 @@ describe('ConfirmacionService', () => {
   let efectos: number[];
   const efecto = () => {
     efectos.push(Date.now());
-    return Promise.resolve();
+    return Promise.resolve(true);
   };
 
   const limpiar = () =>
@@ -208,6 +208,30 @@ describe('ConfirmacionService', () => {
         where: { id: transaccionId },
       }),
     ).toMatchObject({ requiereRevision: true });
+  });
+
+  it('**cobrado y sin nada que marcar: queda para revisión, y quien confirma lo sabe** (T442)', async () => {
+    const { transaccionId } = await unPagoPendiente();
+    const token = await tokenDe(transaccionId);
+
+    const primera = await confirmacion.confirmar(token, () =>
+      Promise.resolve(false),
+    );
+    const recargada = await confirmacion.confirmar(token, efecto);
+
+    expect(primera).toMatchObject({
+      estado: 'AUTORIZADA',
+      requiereRevision: true,
+    });
+    expect(recargada).toEqual(primera);
+    expect(
+      await prisma.transaccion.findUniqueOrThrow({
+        where: { id: transaccionId },
+      }),
+    ).toMatchObject({
+      estado: EstadoTransaccion.AUTORIZADA,
+      requiereRevision: true,
+    });
   });
 
   it('un pago rechazado no ejecuta el efecto y guarda el motivo', async () => {

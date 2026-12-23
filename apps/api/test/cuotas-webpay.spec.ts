@@ -262,12 +262,15 @@ describe('El socio paga su cuota en línea', () => {
     expect(cuota.medio).toBe('EFECTIVO');
     expect(cuota.transaccionId).toBeNull();
 
-    // Y la transacción sí quedó autorizada: hay plata cobrada que el club tiene que
-    // devolver, y esconderla sería peor.
+    // Y la transacción sí quedó autorizada y «Por revisar» (T442): hay plata cobrada que el
+    // club tiene que devolver, y sin la marca no se enteraba nadie.
     const transaccion = await prisma.transaccion.findFirstOrThrow({
       where: { concepto: 'CUOTA', conceptoId: id },
     });
-    expect(transaccion.estado).toBe(EstadoTransaccion.AUTORIZADA);
+    expect(transaccion).toMatchObject({
+      estado: EstadoTransaccion.AUTORIZADA,
+      requiereRevision: true,
+    });
   });
 
   it('la incorporación también se paga en línea, y no extiende la vigencia', async () => {
